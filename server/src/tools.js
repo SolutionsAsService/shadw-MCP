@@ -648,7 +648,7 @@ export function registerTools(server, client, { fetchImpl = globalThis.fetch, wr
         try {
           db = await client.get(`/v1/databases/${enc(db.id)}`);
         } catch {
-          break;
+          // A new database can be unreadable for a moment after it is created; keep polling until the deadline.
         }
       }
       return cleanDb(db);
