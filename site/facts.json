@@ -74,7 +74,7 @@
       "procedure": "version in server/package.json"
     },
     "tests": {
-      "value": 18,
+      "value": 20,
       "procedure": "top-level test( calls in server/test/server.test.js; run `npm test`"
     }
   },
@@ -85,7 +85,7 @@
       "routes": [
         "GET /v1/whoami"
       ],
-      "source": "server/src/tools.js:226"
+      "source": "server/src/tools.js:243"
     },
     {
       "name": "shadw_list_api_keys",
@@ -93,7 +93,7 @@
       "routes": [
         "GET /v1/apikeys"
       ],
-      "source": "server/src/tools.js:237"
+      "source": "server/src/tools.js:254"
     },
     {
       "name": "shadw_build_status",
@@ -101,14 +101,15 @@
       "routes": [
         "GET /v1/builds/:id",
         "GET /v1/gitops/projects",
+        "GET /deployments",
+        "GET /v1/projects/:project/settings",
         "GET /v1/logs",
         "GET /v1/databases",
         "GET /v1/databases/${enc(found.id)}",
+        "GET /v1/projects/${enc(db.project)}/settings",
         "GET /v1/databases/${enc(db.id)}/metrics",
         "GET /v1/whoami",
         "GET /v1/apikeys",
-        "GET /v1/projects/:project/settings",
-        "GET /deployments",
         "GET /v1/databases/${enc((await resolveDatabase(client, database)).id)}",
         "GET /v1/status",
         "GET /v1/status/incidents",
@@ -126,7 +127,7 @@
         "POST /v1/apikeys",
         "DELETE /v1/apikeys/${enc(a.id)}"
       ],
-      "source": "server/src/tools.js:248"
+      "source": "server/src/tools.js:265"
     },
     {
       "name": "shadw_list_projects",
@@ -134,7 +135,7 @@
       "routes": [
         "GET /v1/gitops/projects"
       ],
-      "source": "server/src/tools.js:267"
+      "source": "server/src/tools.js:284"
     },
     {
       "name": "shadw_project",
@@ -142,28 +143,29 @@
       "routes": [
         "GET /v1/projects/:project/settings"
       ],
-      "source": "server/src/tools.js:287"
+      "source": "server/src/tools.js:304"
     },
     {
       "name": "shadw_check_project_name",
       "kind": "read",
       "routes": [],
-      "source": "server/src/tools.js:302"
+      "source": "server/src/tools.js:319"
     },
     {
       "name": "shadw_project_health",
       "kind": "read",
       "routes": [
         "GET /v1/gitops/projects",
+        "GET /deployments",
+        "GET /v1/projects/:project/settings",
         "GET /v1/logs",
         "GET /v1/databases",
         "GET /v1/databases/${enc(found.id)}",
+        "GET /v1/projects/${enc(db.project)}/settings",
         "GET /v1/databases/${enc(db.id)}/metrics",
         "GET /v1/whoami",
         "GET /v1/apikeys",
         "GET /v1/builds/:id",
-        "GET /v1/projects/:project/settings",
-        "GET /deployments",
         "GET /v1/databases/${enc((await resolveDatabase(client, database)).id)}",
         "GET /v1/status",
         "GET /v1/status/incidents",
@@ -181,7 +183,7 @@
         "POST /v1/apikeys",
         "DELETE /v1/apikeys/${enc(a.id)}"
       ],
-      "source": "server/src/tools.js:331"
+      "source": "server/src/tools.js:348"
     },
     {
       "name": "shadw_list_deployments",
@@ -190,7 +192,7 @@
         "GET /deployments",
         "GET /v1/gitops/projects"
       ],
-      "source": "server/src/tools.js:347"
+      "source": "server/src/tools.js:364"
     },
     {
       "name": "shadw_logs",
@@ -198,13 +200,15 @@
       "routes": [
         "GET /v1/logs"
       ],
-      "source": "server/src/tools.js:383"
+      "source": "server/src/tools.js:400"
     },
     {
       "name": "shadw_list_databases",
       "kind": "read",
-      "routes": [],
-      "source": "server/src/tools.js:406"
+      "routes": [
+        "GET /v1/databases"
+      ],
+      "source": "server/src/tools.js:423"
     },
     {
       "name": "shadw_get_database",
@@ -213,6 +217,7 @@
         "GET /v1/databases/${enc((await resolveDatabase(client, database)).id)}",
         "GET /v1/databases",
         "GET /v1/databases/${enc(found.id)}",
+        "GET /v1/projects/${enc(db.project)}/settings",
         "GET /v1/gitops/projects",
         "GET /v1/databases/${enc(db.id)}/metrics",
         "GET /v1/whoami",
@@ -237,13 +242,14 @@
         "POST /v1/apikeys",
         "DELETE /v1/apikeys/${enc(a.id)}"
       ],
-      "source": "server/src/tools.js:423"
+      "source": "server/src/tools.js:441"
     },
     {
       "name": "shadw_database_health",
       "kind": "read",
       "routes": [
         "GET /v1/databases/${enc(found.id)}",
+        "GET /v1/projects/${enc(db.project)}/settings",
         "GET /v1/gitops/projects",
         "GET /v1/databases/${enc(db.id)}/metrics",
         "GET /v1/whoami",
@@ -252,6 +258,7 @@
         "GET /v1/projects/:project/settings",
         "GET /deployments",
         "GET /v1/logs",
+        "GET /v1/databases",
         "GET /v1/databases/${enc((await resolveDatabase(client, database)).id)}",
         "GET /v1/status",
         "GET /v1/status/incidents",
@@ -269,7 +276,7 @@
         "POST /v1/apikeys",
         "DELETE /v1/apikeys/${enc(a.id)}"
       ],
-      "source": "server/src/tools.js:434"
+      "source": "server/src/tools.js:452"
     },
     {
       "name": "shadw_platform_status",
@@ -278,7 +285,7 @@
         "GET /v1/status",
         "GET /v1/status/incidents"
       ],
-      "source": "server/src/tools.js:448"
+      "source": "server/src/tools.js:466"
     },
     {
       "name": "shadw_deploy",
@@ -287,14 +294,15 @@
         "POST /v1/git/deploy",
         "GET /v1/builds/:id",
         "GET /v1/gitops/projects",
+        "GET /deployments",
+        "GET /v1/projects/:project/settings",
         "GET /v1/logs",
         "GET /v1/databases",
         "GET /v1/databases/${enc(found.id)}",
+        "GET /v1/projects/${enc(db.project)}/settings",
         "GET /v1/databases/${enc(db.id)}/metrics",
         "GET /v1/whoami",
         "GET /v1/apikeys",
-        "GET /v1/projects/:project/settings",
-        "GET /deployments",
         "GET /v1/databases/${enc((await resolveDatabase(client, database)).id)}",
         "GET /v1/status",
         "GET /v1/status/incidents",
@@ -311,7 +319,7 @@
         "POST /v1/apikeys",
         "DELETE /v1/apikeys/${enc(a.id)}"
       ],
-      "source": "server/src/tools.js:472"
+      "source": "server/src/tools.js:490"
     },
     {
       "name": "shadw_redeploy_project",
@@ -320,7 +328,7 @@
         "GET /v1/projects/${enc(a.project)}/redeploy",
         "POST /v1/git/deploy"
       ],
-      "source": "server/src/tools.js:509"
+      "source": "server/src/tools.js:527"
     },
     {
       "name": "shadw_promote_deployment",
@@ -328,7 +336,7 @@
       "routes": [
         "POST /v1/deployments/${enc(a.id)}/promote"
       ],
-      "source": "server/src/tools.js:541"
+      "source": "server/src/tools.js:559"
     },
     {
       "name": "shadw_cancel_build",
@@ -336,7 +344,7 @@
       "routes": [
         "POST /v1/builds/${enc(a.id)}/cancel"
       ],
-      "source": "server/src/tools.js:552"
+      "source": "server/src/tools.js:570"
     },
     {
       "name": "shadw_set_env_var",
@@ -344,7 +352,7 @@
       "routes": [
         "GET /v1/projects/${enc(a.project)}/env"
       ],
-      "source": "server/src/tools.js:563"
+      "source": "server/src/tools.js:581"
     },
     {
       "name": "shadw_attach_domain",
@@ -352,7 +360,7 @@
       "routes": [
         "GET /v1/projects/${enc(a.project)}/domains"
       ],
-      "source": "server/src/tools.js:588"
+      "source": "server/src/tools.js:606"
     },
     {
       "name": "shadw_create_database",
@@ -361,7 +369,7 @@
         "POST /v1/databases",
         "GET /v1/databases/${enc(db.id)}"
       ],
-      "source": "server/src/tools.js:604"
+      "source": "server/src/tools.js:622"
     },
     {
       "name": "shadw_rotate_database_credentials",
@@ -370,6 +378,7 @@
         "GET /v1/databases/${enc(db.id)}/rotate",
         "GET /v1/databases",
         "GET /v1/databases/${enc(found.id)}",
+        "GET /v1/projects/${enc(db.project)}/settings",
         "GET /v1/gitops/projects",
         "GET /v1/databases/${enc(db.id)}/metrics",
         "GET /v1/whoami",
@@ -394,7 +403,7 @@
         "POST /v1/apikeys",
         "DELETE /v1/apikeys/${enc(a.id)}"
       ],
-      "source": "server/src/tools.js:641"
+      "source": "server/src/tools.js:659"
     },
     {
       "name": "shadw_delete_env_var",
@@ -402,7 +411,7 @@
       "routes": [
         "GET /v1/projects/${enc(a.project)}/env/${enc(a.key)}"
       ],
-      "source": "server/src/tools.js:659"
+      "source": "server/src/tools.js:677"
     },
     {
       "name": "shadw_delete_database",
@@ -411,6 +420,7 @@
         "GET /v1/databases/${enc(db.id)}",
         "GET /v1/databases",
         "GET /v1/databases/${enc(found.id)}",
+        "GET /v1/projects/${enc(db.project)}/settings",
         "GET /v1/gitops/projects",
         "GET /v1/databases/${enc(db.id)}/metrics",
         "GET /v1/whoami",
@@ -435,7 +445,7 @@
         "POST /v1/apikeys",
         "DELETE /v1/apikeys/${enc(a.id)}"
       ],
-      "source": "server/src/tools.js:673"
+      "source": "server/src/tools.js:691"
     },
     {
       "name": "shadw_delete_project",
@@ -443,7 +453,7 @@
       "routes": [
         "GET /v1/projects/${enc(a.project)}"
       ],
-      "source": "server/src/tools.js:690"
+      "source": "server/src/tools.js:708"
     },
     {
       "name": "shadw_create_api_key",
@@ -451,7 +461,7 @@
       "routes": [
         "POST /v1/apikeys"
       ],
-      "source": "server/src/tools.js:707"
+      "source": "server/src/tools.js:725"
     },
     {
       "name": "shadw_revoke_api_key",
@@ -459,7 +469,7 @@
       "routes": [
         "DELETE /v1/apikeys/${enc(a.id)}"
       ],
-      "source": "server/src/tools.js:724"
+      "source": "server/src/tools.js:742"
     }
   ]
 }

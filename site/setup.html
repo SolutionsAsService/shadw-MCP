@@ -45,7 +45,7 @@ cd shadw-MCP/server &amp;&amp; npm install</code></pre></li>
 }</code></pre></li>
 </ol>
 <h2>Settings</h2>
-<p>The server reads 7 environment variables; only the key is required. <a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/754a0d659dbc3cf8c64dfb4cebfccd578386cb07/server/src/client.js#L21">server/src/client.js:21</a></p>
+<p>The server reads 7 environment variables; only the key is required. <a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/b3c1083a8c47fd672cb796732c7b44823fef608d/server/src/client.js#L21">server/src/client.js:21</a></p>
 <table class="t"><thead><tr><th scope="col">Variable</th><th scope="col">Meaning</th><th scope="col">Default</th></tr></thead><tbody>
 <tr><td><code>SHADW_API_KEY</code>, <code>SHADW_TOKEN</code></td><td>Bearer API key</td><td>none</td></tr>
 <tr><td><code>SHADW_API_URL</code>, <code>SHADW_API</code></td><td>Control-plane base URL</td><td><code>https://api.shadw.cloud</code></td></tr>
@@ -54,7 +54,7 @@ cd shadw-MCP/server &amp;&amp; npm install</code></pre></li>
 <tr><td><code>SHADW_ENABLE_WRITES</code></td><td><code>1</code> registers the tools that change Shadw; each previews unless <code>confirm=true</code></td><td>off</td></tr>
 <tr><td><code>SHADW_MCP_STATE</code></td><td>File that remembers each deployed project's repository, for redeploys</td><td><code>~/.shadw-mcp/deployed-repos.json</code></td></tr>
 </tbody></table>
-<p>Without a key the server still starts, and says so on stderr; only <code>shadw_platform_status</code> works. <a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/754a0d659dbc3cf8c64dfb4cebfccd578386cb07/server/src/cli.js#L6">server/src/cli.js:6</a></p></div></section>
+<p>Without a key the server still starts, and says so on stderr; only <code>shadw_platform_status</code> works. <a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/b3c1083a8c47fd672cb796732c7b44823fef608d/server/src/cli.js#L6">server/src/cli.js:6</a></p></div></section>
 </main>
 <footer class="foot"><div class="wrap foot-in">
   <p>shadw-MCP 0.2.0 talks to the Shadw control-plane API in <a href="https://github.com/dywongcloud/shadow">dywongcloud/shadow</a>. Source: <a href="https://github.com/SolutionsAsService/shadw-MCP">github.com/SolutionsAsService/shadw-MCP</a>. Every count, default, limit and version on this site is computed from the server's source at build time: <a href="facts.json">facts.json</a>.</p>
