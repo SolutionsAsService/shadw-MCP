@@ -40,13 +40,13 @@
 </article><article class="tool k-write" id="shadw_promote_deployment">
   <header><h3><code>shadw_promote_deployment</code></h3><span class="kind">write</span></header>
   <p>Make a deployment the project's production deployment. Used to roll back. Previews unless confirm=true.</p>
-  <p class="routes"><code>POST /v1/deployments/${enc(a.id)}/promote</code></p>
+  <p class="routes"><code>POST /v1/deployments/:id/promote</code></p>
   <dl class="params"><dt><code>id</code></dt><dd>required</dd></dl>
   <p class="src"><a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/b3c1083a8c47fd672cb796732c7b44823fef608d/server/src/tools.js#L559">server/src/tools.js:559</a></p>
 </article><article class="tool k-write" id="shadw_redeploy_project">
   <header><h3><code>shadw_redeploy_project</code></h3><span class="kind">write</span></header>
   <p>Rebuild and redeploy a project from its linked Git branch. Previews unless confirm=true. When the redeploy route answers 404, the repository remembered from the last deploy made through this MCP is deployed again under the same project.</p>
-  <p class="routes"><code>GET /v1/projects/${enc(a.project)}/redeploy</code> <code>POST /v1/git/deploy</code></p>
+  <p class="routes"><code>POST /v1/projects/:project/redeploy</code> <code>POST /v1/git/deploy</code></p>
   <dl class="params"><dt><code>project</code></dt><dd>required</dd></dl>
   <p class="src"><a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/b3c1083a8c47fd672cb796732c7b44823fef608d/server/src/tools.js#L527">server/src/tools.js:527</a></p>
 </article></div></div></section>

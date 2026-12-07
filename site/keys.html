@@ -53,7 +53,7 @@
 </article><article class="tool k-destructive" id="shadw_revoke_api_key">
   <header><h3><code>shadw_revoke_api_key</code></h3><span class="kind">destructive</span></header>
   <p>Revoke an API key by id. Anything using it stops authenticating. Previews unless confirm=true, and then needs confirm_name set to the key id.</p>
-  <p class="routes"><code>DELETE /v1/apikeys/${enc(a.id)}</code></p>
+  <p class="routes"><code>DELETE /v1/apikeys/:id</code></p>
   <dl class="params"><dt><code>id</code></dt><dd>required</dd><dt><code>confirm_name</code></dt><dd>optional</dd></dl>
   <p class="src"><a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/b3c1083a8c47fd672cb796732c7b44823fef608d/server/src/tools.js#L742">server/src/tools.js:742</a></p>
 </article></div></div></section>

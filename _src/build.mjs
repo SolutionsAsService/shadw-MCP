@@ -18,7 +18,7 @@ if (git("status", "--porcelain", "--", "server")) throw new Error("server/ has u
 const SRC_REF = git("log", "-1", "--format=%H", "--", "server");
 const SITE = "https://shadw-mcp.shadw.app/";
 
-const src = (f) => readFileSync(join(root, f), "utf8");
+const src = (f) => readFileSync(join(root, f), "utf8").split(String.fromCharCode(13, 10)).join(String.fromCharCode(10));
 const files = Object.fromEntries(["server/src/tools.js", "server/src/client.js", "server/src/cli.js", "server/test/server.test.js"].map((f) => [f, src(f)]));
 const pkg = JSON.parse(src("server/package.json"));
 
@@ -57,15 +57,15 @@ const tools = blocks.map((b) => {
   const kind = /destructiveHint:\s*true/.test(ann) ? "destructive" : ann.trim().startsWith("RO") ? "read" : "write";
   const body = b + Object.entries(helpers).filter(([fn]) => b.includes(fn + "(")).map(([, s]) => s).join("\n");
   // A literal path in the call, or a path assigned to a variable first (`const q = `/v1/logs?...``, read with GET).
-  const clean = (p) => p.replace(/\$\{enc\((\w+)\)\}/g, ":$1").replace(/\?.*$/, "");
+  const clean = (p) => p.replace(/\$\{enc\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)\}/g, (_, e) => ":" + (e.match(/(?:\b|\.)(project|key|id|database|db)\b/g)?.pop()?.replace(/^\./, "") ?? "id")).replace(/\?.*$/, "");
   const routeSet = [];
   for (const m of body.matchAll(/(?:client\.(get|post|delete)\(\s*|const (\w+) = )[`"](\/[^`"]+)[`"]/g)) {
     // A path held in a variable takes its method from the guard() call that sends it, else GET.
-    const viaGuard = m[2] ? body.match(new RegExp(String.raw`guard\(\w+,\s*"(\w+)",\s*${m[2]}`)) : null;
+    const viaGuard = m[2] ? body.match(new RegExp(String.raw`guard\(\w+,\s*"(\w+)",\s*${m[2]}\b`)) : null;
     routeSet.push(`${(m[1] ?? viaGuard?.[1] ?? "get").toUpperCase()} ${clean(m[3])}`);
   }
   for (const m of body.matchAll(/guard\(\w+,\s*"(\w+)",\s*[`"](\/[^`"]+)[`"]/g)) routeSet.push(`${m[1]} ${clean(m[2])}`);
-  if (/names\(client\)|deploymentsFromProjects\(client\)/.test(body)) routeSet.push("GET /v1/gitops/projects");
+  if (/\bnames\(client\)|deploymentsFromProjects\(client\)/.test(body)) routeSet.push("GET /v1/gitops/projects");
   const routes = routeSet;
   // The inputSchema object literal, split on its top-level commas (one-line and multi-line schemas alike).
   const at = b.indexOf("inputSchema:");
