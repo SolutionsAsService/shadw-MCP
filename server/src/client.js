@@ -2,6 +2,10 @@
 // Auth mirrors `shadw-cli`: a bearer API key (`shadw_…`, dashboard → Settings → API Keys)
 // and an optional `x-hive-team` header to scope a multi-team key.
 
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+
 export const DEFAULT_API = "https://api.shadw.cloud";
 
 export class ShadwError extends Error {
@@ -95,3 +99,56 @@ export function buildDeployBody({ repo_url, branch, project, root_dir, target, n
 }
 
 export const TERMINAL_BUILD_STATES = new Set(["ready", "error", "cancelled"]);
+
+// ---- Project names, remembered repositories and database records --------------------------
+
+export const NAME_RE = /^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$/;
+export const DB_KINDS = ["postgres", "redis", "blob", "queue", "vector", "pubsub", "realtime", "sqlite", "supabase"];
+const DB_PLAIN = new Set(["host", "port", "database", "user", "net_host", "net_port", "endpoint", "engine", "file", "provider"]);
+const DB_ENV_NAMES = new Set(["DATABASE_URL", "PRISMA_DATABASE_URL", "REDIS_URL", "DB_REST_TOKEN"]);
+
+/** Where the repository behind each deployed project is remembered, so a redeploy needs no build id. */
+export function statePath(env = process.env) {
+  return env.SHADW_MCP_STATE || join(homedir(), ".shadw-mcp", "deployed-repos.json");
+}
+
+export function rememberRepo(project, repoUrl, env = process.env) {
+  try {
+    const p = statePath(env);
+    let data = {};
+    try {
+      data = JSON.parse(readFileSync(p, "utf8"));
+    } catch {}
+    data[project] = repoUrl;
+    mkdirSync(dirname(p), { recursive: true });
+    writeFileSync(p, JSON.stringify(data, null, 1));
+  } catch {}
+}
+
+export function recallRepo(project, env = process.env) {
+  try {
+    return String(JSON.parse(readFileSync(statePath(env), "utf8"))[project] ?? "");
+  } catch {
+    return "";
+  }
+}
+
+/** Drop every secret from a database record: only host, port, database and user stay; the other
+ *  connection entries are reduced to their names so an agent sees what an app will receive. */
+export function cleanDb(db) {
+  if (!db || typeof db !== "object" || Array.isArray(db)) return db;
+  const { connection, ...rest } = db;
+  const conn = connection && typeof connection === "object" ? connection : {};
+  return {
+    ...rest,
+    connection: Object.fromEntries(Object.entries(conn).filter(([k]) => DB_PLAIN.has(k))),
+    secret_env_names: Object.keys(conn).filter((k) => !DB_PLAIN.has(k)).sort(),
+  };
+}
+
+/** Env var names (never values) that a project holds for one database. */
+export function dbEnvNames(names, dbName) {
+  const prefix = String(dbName ?? "").toUpperCase().replace(/[^A-Z0-9]+/g, "_") + "_";
+  const mine = names.filter((n) => n.startsWith(prefix));
+  return mine.length ? mine : names.filter((n) => DB_ENV_NAMES.has(n));
+}

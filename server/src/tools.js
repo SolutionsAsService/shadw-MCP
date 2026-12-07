@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { buildDeployBody, ShadwError, TERMINAL_BUILD_STATES } from "./client.js";
+import { buildDeployBody, cleanDb, dbEnvNames, DB_KINDS, NAME_RE, recallRepo, rememberRepo, ShadwError, TERMINAL_BUILD_STATES } from "./client.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -112,11 +112,116 @@ const wrap = (fn) => async (args) => {
   }
 };
 
+/** What a write would send, with env values hidden. Nothing is sent. */
+export function preview(method, path, body, extra = "") {
+  const shown = body && typeof body === "object" ? JSON.parse(JSON.stringify(body)) : body;
+  if (shown?.env && typeof shown.env === "object") for (const k of Object.keys(shown.env)) shown.env[k] = "<hidden>";
+  if (shown && "value" in shown) shown.value = "<hidden>";
+  return {
+    dry_run: true,
+    request: { method, path, ...(shown && Object.keys(shown).length ? { body: shown } : {}) },
+    note: `Nothing was sent. Call again with confirm=true to run it.${extra}`,
+  };
+}
+
+/** Every write previews unless confirm=true. A destructive write also needs its target's name typed back. */
+const guard = (a, method, path, body, { name } = {}) => {
+  if (a.confirm !== true) {
+    return preview(method, path, body, name ? ` Also pass confirm_name="${name}".` : "");
+  }
+  if (name && a.confirm_name !== name) {
+    throw new ShadwError(`confirm_name must be exactly "${name}" to run this`, 400, null);
+  }
+  return null;
+};
+
+const CONFIRM = { confirm: z.boolean().default(false).describe("false previews the request; true sends it") };
+
+const names = async (client) => {
+  const rows = asList(await client.get("/v1/gitops/projects"));
+  return rows.map((r) => r?.project).filter(Boolean);
+};
+
+/** Find a database by id or by name. A name shared by several must be given as an id. */
+export async function resolveDatabase(client, ref) {
+  const rows = asList(await client.get("/v1/databases")).filter((r) => r && typeof r === "object");
+  const hits = rows.filter((r) => r.id === ref).length ? rows.filter((r) => r.id === ref) : rows.filter((r) => r.name === ref);
+  if (!hits.length) throw new ShadwError(`no database with id or name "${ref}" in this team; list them with shadw_list_databases`, 404, null);
+  if (hits.length > 1) throw new ShadwError(`"${ref}" matches ${hits.length} databases; pass the id: ${hits.map((h) => h.id).join(", ")}`, 400, null);
+  return hits[0];
+}
+
+/** Ready and live is healthy; also whether the project received the connection env vars, and why not. */
+export async function databaseHealth(client, ref) {
+  const found = await resolveDatabase(client, ref);
+  const db = await client.get(`/v1/databases/${enc(found.id)}`);
+  const out = {
+    id: db.id, name: db.name, kind: db.kind, project: db.project, status: db.status, mode: db.mode, role: db.role,
+    region: db.region, host_node: db.host_node, replicas: db.replicas ?? [],
+    healthy: db.status === "ready" && db.mode === "live",
+  };
+  const problems = [];
+  if (db.status !== "ready") problems.push(`status is "${db.status}", not ready${db.status === "provisioning" ? " (still provisioning, check again shortly)" : ""}`);
+  if (db.mode !== "live") problems.push(`mode is "${db.mode}", not live (a simulated database has no running engine)`);
+  if (db.note) problems.push(String(db.note));
+  const warnings = [];
+  const conn = db.connection && typeof db.connection === "object" ? db.connection : {};
+  if (["postgres", "redis", "supabase"].includes(db.kind) && !db.db_host) {
+    warnings.push("No public database hostname is configured (db_host is empty), so the connection string points at the node's internal network. Apps running in function sandboxes may not be able to reach it.");
+  }
+  const endpoint = String(conn.endpoint ?? "");
+  if (endpoint.startsWith("http")) {
+    const own = new URL(client.config.api).host;
+    const adv = new URL(endpoint).host;
+    if (own !== adv) warnings.push(`The database advertises its endpoint on ${adv}, but this API is ${own}; clients may need the address under ${own}.`);
+  }
+  out.warnings = warnings;
+  if (db.project) {
+    try {
+      const row = asList(await client.get("/v1/gitops/projects")).find((r) => r?.project === db.project);
+      const env = get(row, "settings.env") ?? [];
+      const have = [...new Set(env.map((e) => e?.key ?? e?.name).filter(Boolean))];
+      const mine = dbEnvNames(have, db.name);
+      out.attached_to_project = mine.length > 0;
+      out.project_env_names = mine;
+      if (!mine.length) problems.push("the project has no connection env vars for this database yet");
+    } catch {}
+  }
+  out.problems = problems;
+  try {
+    out.metrics = await client.get(`/v1/databases/${enc(db.id)}/metrics`);
+  } catch (e) {
+    out.metrics = null;
+    out.metrics_note = `Engine metrics are not available from this API (HTTP ${e.status ?? "error"}).`;
+  }
+  return out;
+}
+
+/** The deployments route refuses API keys on some hosts; each project's production deployment is still listed. */
+async function deploymentsFromProjects(client) {
+  const rows = asList(await client.get("/v1/gitops/projects"));
+  return {
+    source: "gitops projects",
+    note: "The deployments route refused these credentials; this is each project's production deployment.",
+    deployments: rows
+      .filter((r) => r?.project)
+      .map((r) => ({
+        project: r.project,
+        target: "production",
+        deployed: !!r.production,
+        state: get(r, "production.state") ?? get(r, "settings.last_build.state"),
+        url: get(r, "production.alias"),
+        id: get(r, "production.id") ?? get(r, "production.deployment_id"),
+        branch: get(r, "git.branch"),
+      })),
+  };
+}
+
 const RO = { readOnlyHint: true, openWorldHint: true };
 const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
 
 /** Register every Shadw tool on an McpServer. */
-export function registerTools(server, client, { fetchImpl = globalThis.fetch } = {}) {
+export function registerTools(server, client, { fetchImpl = globalThis.fetch, writes = false } = {}) {
   server.registerTool(
     "shadw_whoami",
     {
@@ -125,23 +230,7 @@ export function registerTools(server, client, { fetchImpl = globalThis.fetch } =
       inputSchema: {},
       annotations: RO,
     },
-    wrap(async () => ({ api: client.config.api, team_header: client.config.team, ...(await client.get("/v1/whoami")) })),
-  );
-
-  server.registerTool(
-    "shadw_create_api_key",
-    {
-      title: "Create a Shadw API key",
-      description:
-        "Mint a new API key for an agent. The plaintext token is returned ONCE; store it as SHADW_API_KEY. " +
-        "Prefer the lowest role that works: viewer (read), member (deploy), admin, owner. The Shadw server refuses a role above the creating key's.",
-      inputSchema: {
-        name: z.string().min(1).describe("Label shown in the dashboard, e.g. 'agent-ci'"),
-        role: z.enum(["viewer", "member", "admin", "owner"]).default("member"),
-      },
-      annotations: WRITE,
-    },
-    wrap(({ name, role }) => client.post("/v1/apikeys", { name, role })),
+    wrap(async () => ({ api: client.config.api, team_header: client.config.team, writes_enabled: writes, ...(await client.get("/v1/whoami")) })),
   );
 
   server.registerTool(
@@ -153,47 +242,6 @@ export function registerTools(server, client, { fetchImpl = globalThis.fetch } =
       annotations: RO,
     },
     wrap(() => client.get("/v1/apikeys")),
-  );
-
-  server.registerTool(
-    "shadw_revoke_api_key",
-    {
-      title: "Revoke a Shadw API key",
-      description: "Revoke an API key by id. Anything using it stops authenticating.",
-      inputSchema: { id: z.string().min(1) },
-      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
-    },
-    wrap(({ id }) => client.delete(`/v1/apikeys/${enc(id)}`)),
-  );
-
-  server.registerTool(
-    "shadw_deploy",
-    {
-      title: "Deploy a Git repository to Shadw",
-      description:
-        "Clone, build and deploy a Git repository (POST /v1/git/deploy). With wait=true, polls the build " +
-        "until ready/error/cancelled and returns its state, URL and the tail of its log.",
-      inputSchema: {
-        repo_url: z.string().min(1).describe("https Git URL, e.g. https://github.com/org/site"),
-        branch: z.string().optional(),
-        project: z.string().optional().describe("Project name; defaults from the repo"),
-        root_dir: z.string().optional().describe("Monorepo subdirectory to build"),
-        target: z.enum(["production", "preview"]).optional().describe("Default: classified by branch"),
-        no_cache: z.boolean().optional(),
-        env: z.record(z.string(), z.string()).optional().describe("Env vars to inject"),
-        wait: z.boolean().default(true),
-        timeout_seconds: z.number().int().min(10).max(3600).default(600),
-      },
-      annotations: WRITE,
-    },
-    wrap(async (a) => {
-      const started = await client.post("/v1/git/deploy", buildDeployBody(a));
-      if (!a.wait || !started?.build_id) return started;
-      const { build, timed_out } = await waitForBuild(client, started.build_id, {
-        timeoutMs: a.timeout_seconds * 1000,
-      });
-      return { ...started, timed_out, build: summarizeBuild(build) };
-    }),
   );
 
   server.registerTool(
@@ -213,17 +261,6 @@ export function registerTools(server, client, { fetchImpl = globalThis.fetch } =
       const { build, timed_out } = await waitForBuild(client, id);
       return { timed_out, ...summarizeBuild(build, tail) };
     }),
-  );
-
-  server.registerTool(
-    "shadw_cancel_build",
-    {
-      title: "Cancel a Shadw build",
-      description: "Cancel a running build.",
-      inputSchema: { id: z.string().min(1) },
-      annotations: WRITE,
-    },
-    wrap(({ id }) => client.post(`/v1/builds/${enc(id)}/cancel`)),
   );
 
   server.registerTool(
@@ -250,11 +287,44 @@ export function registerTools(server, client, { fetchImpl = globalThis.fetch } =
     "shadw_project",
     {
       title: "Get a Shadw project's settings",
-      description: "A project's settings: build config, Git link, last build.",
+      description: "A project's settings: build config, Git link, last build. A project that does not exist is an error.",
       inputSchema: { project: z.string().min(1) },
       annotations: RO,
     },
-    wrap(({ project }) => client.get(`/v1/projects/${enc(project)}/settings`)),
+    wrap(async ({ project }) => {
+      // The settings route answers 200 with defaults for any name, so confirm the project exists.
+      if (!(await names(client)).includes(project)) throw new ShadwError(`project "${project}" not found for this key's team`, 404, null);
+      return client.get(`/v1/projects/${enc(project)}/settings`);
+    }),
+  );
+
+  server.registerTool(
+    "shadw_check_project_name",
+    {
+      title: "Check a Shadw project name",
+      description:
+        "Whether a project name is valid and unused in this team. Names are global, so a free name can still be taken by " +
+        "someone else; a deploy would then answer 409.",
+      inputSchema: { name: z.string().min(1) },
+      annotations: RO,
+    },
+    wrap(async ({ name }) => {
+      const valid = NAME_RE.test(name.trim());
+      let list = null;
+      try {
+        list = await names(client);
+      } catch {}
+      const exists = list === null ? null : list.includes(name.trim());
+      return {
+        name: name.trim(),
+        valid,
+        exists_in_team: exists,
+        available: list === null ? null : valid && !exists,
+        similar_in_team: (list ?? []).filter((n) => n.startsWith(`${name.trim()}-`)).slice(0, 5),
+        ...(valid ? {} : { hint: "use 1-64 lowercase letters, digits or hyphens, starting and ending with a letter or digit" }),
+        ...(list === null ? { note: "The API refused the project listing, so availability is unknown." } : {}),
+      };
+    }),
   );
 
   server.registerTool(
@@ -277,47 +347,36 @@ export function registerTools(server, client, { fetchImpl = globalThis.fetch } =
     "shadw_list_deployments",
     {
       title: "List Shadw deployments",
-      description: "Deployments for the key's team (id, project, environment, state, URL), optionally for one project.",
+      description:
+        "Deployments for the key's team (id, project, environment, state, URL), optionally for one project. " +
+        "When the deployments route refuses an API key, the list is built from each project's production deployment.",
       inputSchema: { project: z.string().optional(), limit: z.number().int().min(1).max(500).default(50) },
       annotations: RO,
     },
-    wrap(async ({ project, limit }) =>
-      asList(await client.get("/deployments"))
-        .filter((d) => !project || d?.project === project)
-        .slice(0, limit)
-        .map((d) => ({
-          id: d.id,
-          project: d.project,
-          target: d.target,
-          production: d.production,
-          state: d.state,
-          url: d.alias,
-          branch: get(d, "git.branch"),
-          created_at: d.created_at ?? d.created,
-        })),
-    ),
-  );
-
-  server.registerTool(
-    "shadw_promote_deployment",
-    {
-      title: "Promote a Shadw deployment (rollback)",
-      description: "Make a deployment the project's production deployment. Used to roll back.",
-      inputSchema: { id: z.string().min(1) },
-      annotations: WRITE,
-    },
-    wrap(({ id }) => client.post(`/v1/deployments/${enc(id)}/promote`)),
-  );
-
-  server.registerTool(
-    "shadw_redeploy_project",
-    {
-      title: "Redeploy a Shadw project",
-      description: "Rebuild and redeploy a project from its linked Git branch.",
-      inputSchema: { project: z.string().min(1) },
-      annotations: WRITE,
-    },
-    wrap(({ project }) => client.post(`/v1/projects/${enc(project)}/redeploy`)),
+    wrap(async ({ project, limit }) => {
+      const shape = (d) => ({
+        id: d.id,
+        project: d.project,
+        target: d.target,
+        production: d.production,
+        state: d.state,
+        url: d.alias ?? d.url,
+        branch: d.branch ?? get(d, "git.branch"),
+        created_at: d.created_at ?? d.created,
+      });
+      let rows;
+      let extra = {};
+      try {
+        rows = asList(await client.get("/deployments"));
+      } catch (e) {
+        if (!(e instanceof ShadwError) || (e.status !== 401 && e.status !== 403)) throw e;
+        const alt = await deploymentsFromProjects(client);
+        rows = alt.deployments;
+        extra = { source: alt.source, note: alt.note };
+      }
+      const list = rows.filter((d) => !project || d?.project === project).slice(0, limit).map(shape);
+      return extra.source ? { ...extra, deployments: list } : list;
+    }),
   );
 
   server.registerTool(
@@ -344,6 +403,48 @@ export function registerTools(server, client, { fetchImpl = globalThis.fetch } =
   );
 
   server.registerTool(
+    "shadw_list_databases",
+    {
+      title: "List Shadw databases",
+      description:
+        "Databases for the team (Postgres, Redis, SQLite and the other kinds), optionally for one project or kind. " +
+        "Secrets are never returned: only host, port, database and user, and the names of the env vars an app receives.",
+      inputSchema: { project: z.string().optional(), kind: z.enum(DB_KINDS).optional() },
+      annotations: RO,
+    },
+    wrap(async ({ project, kind }) => {
+      const rows = asList(await client.get(project ? `/v1/projects/${enc(project)}/databases` : "/v1/databases")).filter((r) => r && typeof r === "object");
+      const list = rows.filter((r) => !kind || r.kind === kind).map(cleanDb);
+      return { databases: list, count: list.length, kinds_available: DB_KINDS };
+    }),
+  );
+
+  server.registerTool(
+    "shadw_get_database",
+    {
+      title: "Get a Shadw database",
+      description: "One database by id or name, without secrets.",
+      inputSchema: { database: z.string().min(1).describe("Database id or name") },
+      annotations: RO,
+    },
+    wrap(async ({ database }) => cleanDb(await client.get(`/v1/databases/${enc((await resolveDatabase(client, database)).id)}`))),
+  );
+
+  server.registerTool(
+    "shadw_database_health",
+    {
+      title: "Check a Shadw database's health",
+      description:
+        "Healthy only when the status is ready and the mode is live. Also reports whether the project received the " +
+        "connection env vars (attached_to_project, with their names), warnings when apps may not be able to reach the " +
+        "database, and engine metrics when the API serves them.",
+      inputSchema: { database: z.string().min(1).describe("Database id or name") },
+      annotations: RO,
+    },
+    wrap(({ database }) => databaseHealth(client, database)),
+  );
+
+  server.registerTool(
     "shadw_platform_status",
     {
       title: "Shadw platform status",
@@ -361,5 +462,272 @@ export function registerTools(server, client, { fetchImpl = globalThis.fetch } =
         incidents: incidents.status === "fulfilled" ? incidents.value : { error: incidents.reason.message },
       };
     }),
+  );
+
+  if (!writes) return;
+
+  // ---- Tools that change Shadw. Registered only with SHADW_ENABLE_WRITES=1; each previews unless confirm=true.
+
+  server.registerTool(
+    "shadw_deploy",
+    {
+      title: "Deploy a Git repository to Shadw",
+      description:
+        "Clone, build and deploy a Git repository (POST /v1/git/deploy). Previews the request unless confirm=true. With wait=true, polls the build " +
+        "until ready/error/cancelled and returns its state, URL and the tail of its log. The repository is remembered so the project can be redeployed later.",
+      inputSchema: {
+        repo_url: z.string().min(1).describe("https Git URL, e.g. https://github.com/org/site"),
+        branch: z.string().optional(),
+        project: z.string().optional().describe("Project name; defaults from the repo"),
+        root_dir: z.string().optional().describe("Monorepo subdirectory to build"),
+        target: z.enum(["production", "preview"]).optional().describe("Default: classified by branch"),
+        no_cache: z.boolean().optional(),
+        env: z.record(z.string(), z.string()).optional().describe("Env vars to inject; values are never echoed"),
+        wait: z.boolean().default(true),
+        timeout_seconds: z.number().int().min(10).max(3600).default(600),
+        ...CONFIRM,
+      },
+      annotations: WRITE,
+    },
+    wrap(async (a) => {
+      if (!/^https:\/\/[^\s/@]+\/\S+$/.test(a.repo_url.trim())) throw new ShadwError("repo_url must be an https Git URL without embedded credentials", 400, null);
+      const body = buildDeployBody({ ...a, repo_url: a.repo_url.trim() });
+      const held = guard(a, "POST", "/v1/git/deploy", body);
+      if (held) return held;
+      const started = await client.post("/v1/git/deploy", body);
+      const project = started?.project ?? body.project;
+      if (project) rememberRepo(project, body.repo_url);
+      if (!a.wait || !started?.build_id) return started;
+      const { build, timed_out } = await waitForBuild(client, started.build_id, {
+        timeoutMs: a.timeout_seconds * 1000,
+      });
+      return { ...started, timed_out, build: summarizeBuild(build) };
+    }),
+  );
+
+  server.registerTool(
+    "shadw_redeploy_project",
+    {
+      title: "Redeploy a Shadw project",
+      description:
+        "Rebuild and redeploy a project from its linked Git branch. Previews unless confirm=true. When the redeploy route answers 404, " +
+        "the repository remembered from the last deploy made through this MCP is deployed again under the same project.",
+      inputSchema: { project: z.string().min(1), ...CONFIRM },
+      annotations: WRITE,
+    },
+    wrap(async (a) => {
+      const path = `/v1/projects/${enc(a.project)}/redeploy`;
+      const held = guard(a, "POST", path, {});
+      if (held) return held;
+      try {
+        return await client.post(path);
+      } catch (e) {
+        if (!(e instanceof ShadwError) || e.status !== 404) throw e;
+      }
+      const repo = recallRepo(a.project);
+      if (!repo.startsWith("https://")) {
+        throw new ShadwError(
+          `Shadw reports no deployment to redeploy for "${a.project}", and this machine has no record of its repository. Deploy it once with shadw_deploy so the repository is remembered.`,
+          404,
+          null,
+        );
+      }
+      const result = await client.post("/v1/git/deploy", { repo_url: repo, project: a.project, creator: "mcp", redeploy: true });
+      return { ...result, project: result?.project ?? a.project, via: "git deploy with redeploy=true (the redeploy route answered 404)" };
+    }),
+  );
+
+  server.registerTool(
+    "shadw_promote_deployment",
+    {
+      title: "Promote a Shadw deployment (rollback)",
+      description: "Make a deployment the project's production deployment. Used to roll back. Previews unless confirm=true.",
+      inputSchema: { id: z.string().min(1), ...CONFIRM },
+      annotations: WRITE,
+    },
+    wrap((a) => guard(a, "POST", `/v1/deployments/${enc(a.id)}/promote`, {}) ?? client.post(`/v1/deployments/${enc(a.id)}/promote`)),
+  );
+
+  server.registerTool(
+    "shadw_cancel_build",
+    {
+      title: "Cancel a Shadw build",
+      description: "Cancel a running build. Previews unless confirm=true.",
+      inputSchema: { id: z.string().min(1), ...CONFIRM },
+      annotations: WRITE,
+    },
+    wrap((a) => guard(a, "POST", `/v1/builds/${enc(a.id)}/cancel`, {}) ?? client.post(`/v1/builds/${enc(a.id)}/cancel`)),
+  );
+
+  server.registerTool(
+    "shadw_set_env_var",
+    {
+      title: "Set a project environment variable",
+      description: "Set one environment variable on a project. The value is never echoed, in the preview or the result. Previews unless confirm=true.",
+      inputSchema: {
+        project: z.string().min(1),
+        key: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/),
+        value: z.string(),
+        target: z.enum(["production", "preview", "all"]).optional(),
+        sensitive: z.boolean().optional(),
+        ...CONFIRM,
+      },
+      annotations: WRITE,
+    },
+    wrap(async (a) => {
+      const body = { key: a.key, value: a.value, ...(a.target ? { target: a.target } : {}), ...(a.sensitive !== undefined ? { sensitive: a.sensitive } : {}) };
+      const path = `/v1/projects/${enc(a.project)}/env`;
+      const held = guard(a, "POST", path, body);
+      if (held) return held;
+      await client.post(path, body);
+      return { ok: true, project: a.project, key: a.key };
+    }),
+  );
+
+  server.registerTool(
+    "shadw_attach_domain",
+    {
+      title: "Attach a domain to a project",
+      description: "Attach a custom domain to a project. Previews unless confirm=true. DNS stays yours to set.",
+      inputSchema: { project: z.string().min(1), domain: z.string().min(4), ...CONFIRM },
+      annotations: WRITE,
+    },
+    wrap((a) => {
+      const domain = a.domain.trim().toLowerCase();
+      if (!/^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)) throw new ShadwError("domain must be a fully-qualified domain name", 400, null);
+      const path = `/v1/projects/${enc(a.project)}/domains`;
+      return guard(a, "POST", path, { domain }) ?? client.post(path, { domain });
+    }),
+  );
+
+  server.registerTool(
+    "shadw_create_database",
+    {
+      title: "Create a Shadw database",
+      description:
+        "Create a database for a project and wait until it is ready. Previews unless confirm=true. Create it after the project exists. " +
+        "Shadw injects the connection string into the project's environment; the result shows only host, port, database and user, and the env var names.",
+      inputSchema: {
+        name: z.string().min(1).describe("1-63 lower-case letters, digits or hyphens"),
+        project: z.string().min(1),
+        kind: z.enum(DB_KINDS).default("postgres"),
+        region: z.string().optional(),
+        replicas: z.array(z.string()).optional(),
+        wait_seconds: z.number().int().min(0).max(120).default(60),
+        ...CONFIRM,
+      },
+      annotations: WRITE,
+    },
+    wrap(async (a) => {
+      if (!NAME_RE.test(a.name)) throw new ShadwError("name must be 1-63 lower-case letters, digits or hyphens, starting with a letter or digit", 400, null);
+      const body = { name: a.name, project: a.project, kind: a.kind, ...(a.region ? { region: a.region } : {}), ...(a.replicas?.length ? { replicas: a.replicas } : {}) };
+      const held = guard(a, "POST", "/v1/databases", body);
+      if (held) return held;
+      let db = (await client.post("/v1/databases", body)) ?? {};
+      const deadline = Date.now() + a.wait_seconds * 1000;
+      while (a.wait_seconds && db.id && db.status === "provisioning" && Date.now() < deadline) {
+        await sleep(3000);
+        try {
+          db = await client.get(`/v1/databases/${enc(db.id)}`);
+        } catch {
+          break;
+        }
+      }
+      return cleanDb(db);
+    }),
+  );
+
+  server.registerTool(
+    "shadw_rotate_database_credentials",
+    {
+      title: "Rotate a Shadw database's credentials",
+      description: "Issue new credentials for a database. Apps must pick up the new connection env vars. Previews unless confirm=true. The new secrets are not returned.",
+      inputSchema: { database: z.string().min(1).describe("Database id or name"), ...CONFIRM },
+      annotations: WRITE,
+    },
+    wrap(async (a) => {
+      const db = await resolveDatabase(client, a.database);
+      const path = `/v1/databases/${enc(db.id)}/rotate`;
+      const held = guard(a, "POST", path, {});
+      if (held) return held;
+      await client.post(path);
+      return { rotated: true, id: db.id, name: db.name, note: "The new connection values are in the project's environment; none are returned here." };
+    }),
+  );
+
+  server.registerTool(
+    "shadw_delete_env_var",
+    {
+      title: "Delete a project environment variable",
+      description: "Remove one environment variable from a project. Previews unless confirm=true.",
+      inputSchema: { project: z.string().min(1), key: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/), ...CONFIRM },
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+    },
+    wrap((a) => {
+      const path = `/v1/projects/${enc(a.project)}/env/${enc(a.key)}`;
+      return guard(a, "DELETE", path) ?? client.delete(path);
+    }),
+  );
+
+  server.registerTool(
+    "shadw_delete_database",
+    {
+      title: "Delete a Shadw database",
+      description:
+        "Permanently delete a database and its data. Previews unless confirm=true, and then needs confirm_name set to the database's name. " +
+        "A database that does not exist is an error.",
+      inputSchema: { database: z.string().min(1).describe("Database id or name"), confirm_name: z.string().optional(), ...CONFIRM },
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+    },
+    wrap(async (a) => {
+      const db = await resolveDatabase(client, a.database);
+      const path = `/v1/databases/${enc(db.id)}`;
+      return guard(a, "DELETE", path, undefined, { name: db.name }) ?? { deleted: true, id: db.id, name: db.name, response: await client.delete(path) };
+    }),
+  );
+
+  server.registerTool(
+    "shadw_delete_project",
+    {
+      title: "Delete a Shadw project",
+      description:
+        "Permanently delete a project. Previews unless confirm=true, and then needs confirm_name set to the project's name. " +
+        "A project that does not exist is an error.",
+      inputSchema: { project: z.string().min(1), confirm_name: z.string().optional(), ...CONFIRM },
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+    },
+    wrap(async (a) => {
+      if (!(await names(client)).includes(a.project)) throw new ShadwError(`project "${a.project}" not found for this key's team`, 404, null);
+      const path = `/v1/projects/${enc(a.project)}`;
+      return guard(a, "DELETE", path, undefined, { name: a.project }) ?? { deleted: true, project: a.project, response: await client.delete(path) };
+    }),
+  );
+
+  server.registerTool(
+    "shadw_create_api_key",
+    {
+      title: "Create a Shadw API key",
+      description:
+        "Mint a new API key for an agent. Previews unless confirm=true. The plaintext token is returned ONCE; store it as SHADW_API_KEY. " +
+        "Prefer the lowest role that works: viewer (read), member (deploy), admin, owner. The Shadw server refuses a role above the creating key's.",
+      inputSchema: {
+        name: z.string().min(1).describe("Label shown in the dashboard, e.g. 'agent-ci'"),
+        role: z.enum(["viewer", "member", "admin", "owner"]).default("member"),
+        ...CONFIRM,
+      },
+      annotations: WRITE,
+    },
+    wrap((a) => guard(a, "POST", "/v1/apikeys", { name: a.name, role: a.role }) ?? client.post("/v1/apikeys", { name: a.name, role: a.role })),
+  );
+
+  server.registerTool(
+    "shadw_revoke_api_key",
+    {
+      title: "Revoke a Shadw API key",
+      description: "Revoke an API key by id. Anything using it stops authenticating. Previews unless confirm=true, and then needs confirm_name set to the key id.",
+      inputSchema: { id: z.string().min(1), confirm_name: z.string().optional(), ...CONFIRM },
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+    },
+    wrap((a) => guard(a, "DELETE", `/v1/apikeys/${enc(a.id)}`, undefined, { name: a.id }) ?? client.delete(`/v1/apikeys/${enc(a.id)}`)),
   );
 }

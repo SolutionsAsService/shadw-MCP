@@ -1,7 +1,10 @@
 # shadw-MCP
 
 An [MCP](https://modelcontextprotocol.io) server for [Shadw](https://shadw.cloud). An agent with a Shadw API key can deploy
-a Git repository, follow the build, check a project's health, read its logs and roll it back.
+a Git repository, follow the build, provision a database, check a project's or database's health, read logs and roll back.
+
+The default server is read-only. Set `SHADW_ENABLE_WRITES=1` to add the tools that change Shadw, and every one of them
+previews the request and sends nothing until it is called again with `confirm=true`.
 
 It talks to the Shadw control-plane API served by `hive-cloud` in [dywongcloud/shadow](https://github.com/dywongcloud/shadow)
 (mirrored at [PrometheusIntelligence/shadow](https://github.com/PrometheusIntelligence/shadow)), using the same routes,
@@ -41,23 +44,45 @@ Other MCP clients can use the same idea as JSON:
 | `SHADW_API_URL` (or `SHADW_API`) | Control-plane base URL | `https://api.shadw.cloud` |
 | `SHADW_TEAM` | Team slug, sent as `x-hive-team`, for a key that spans teams | inferred from the key |
 | `SHADW_TIMEOUT_MS` | Per-request timeout | `30000` |
+| `SHADW_ENABLE_WRITES` | `1` registers the write tools (deploy, databases, env vars, keys, deletes) | off |
+| `SHADW_MCP_STATE` | File that remembers each deployed project's repository, for redeploys | `~/.shadw-mcp/deployed-repos.json` |
 
 ## Tools
 
+Read-only tools, always on:
+
 | Tool | What it does | API |
 |---|---|---|
-| `shadw_whoami` | Check the key: subject, team, role | `GET /v1/whoami` |
-| `shadw_create_api_key` | Mint a key for another agent; the token is shown once | `POST /v1/apikeys` |
-| `shadw_list_api_keys`, `shadw_revoke_api_key` | Manage keys | `GET /v1/apikeys`, `DELETE /v1/apikeys/:id` |
-| `shadw_deploy` | Clone, build and deploy a repo; by default waits and returns the state, URL and log tail | `POST /v1/git/deploy`, `GET /v1/builds/:id` |
-| `shadw_build_status`, `shadw_cancel_build` | Follow or stop a build | `GET /v1/builds/:id`, `POST /v1/builds/:id/cancel` |
-| `shadw_list_projects`, `shadw_project` | Projects with Git source, production URL and last build | `GET /v1/gitops/projects`, `GET /v1/projects/:p/settings` |
+| `shadw_whoami` | Check the key: subject, team, role, and whether writes are enabled | `GET /v1/whoami` |
+| `shadw_list_api_keys` | List keys (never the secret) | `GET /v1/apikeys` |
+| `shadw_build_status` | Follow a build; `wait=true` polls until it finishes | `GET /v1/builds/:id` |
+| `shadw_list_projects`, `shadw_project` | Projects with Git source, production URL and last build; an unknown project is an error | `GET /v1/gitops/projects`, `GET /v1/projects/:p/settings` |
+| `shadw_check_project_name` | Whether a name is valid and unused in the team | `GET /v1/gitops/projects` |
 | `shadw_project_health` | `healthy`, `degraded` or `down`, with reasons | see below |
-| `shadw_list_deployments` | Deployments, optionally for one project | `GET /deployments` |
-| `shadw_promote_deployment` | Make a deployment production (instant rollback) | `POST /v1/deployments/:id/promote` |
-| `shadw_redeploy_project` | Rebuild from the linked branch | `POST /v1/projects/:p/redeploy` |
+| `shadw_list_deployments` | Deployments, optionally for one project; built from the projects listing when the route refuses an API key | `GET /deployments`, `GET /v1/gitops/projects` |
 | `shadw_logs` | Request logs by project, deployment, status (`5xx`, `404,5xx`), text and window | `GET /v1/logs` |
+| `shadw_list_databases`, `shadw_get_database` | Databases by project or kind, by id or name, without secrets | `GET /v1/databases` |
+| `shadw_database_health` | Healthy only when ready and live; whether the project received the connection env vars; warnings and metrics | `GET /v1/databases/:id` |
 | `shadw_platform_status` | Platform status and incidents (no key needed) | `GET /v1/status`, `GET /v1/status/incidents` |
+
+Write tools, with `SHADW_ENABLE_WRITES=1`. Each previews unless `confirm=true`; a delete also needs `confirm_name` set to
+the name of what it deletes, and refuses a target that does not exist:
+
+| Tool | What it does | API |
+|---|---|---|
+| `shadw_deploy` | Clone, build and deploy a repo; waits and returns the state, URL and log tail; remembers the repo | `POST /v1/git/deploy`, `GET /v1/builds/:id` |
+| `shadw_redeploy_project` | Rebuild; on a 404 it deploys the remembered repo again with `redeploy=true` | `POST /v1/projects/:p/redeploy` |
+| `shadw_promote_deployment` | Make a deployment production (instant rollback) | `POST /v1/deployments/:id/promote` |
+| `shadw_cancel_build` | Stop a build | `POST /v1/builds/:id/cancel` |
+| `shadw_set_env_var`, `shadw_delete_env_var` | Project environment variables; values are never echoed | `POST /v1/projects/:p/env`, `DELETE /v1/projects/:p/env/:key` |
+| `shadw_attach_domain` | Attach a custom domain | `POST /v1/projects/:p/domains` |
+| `shadw_create_database` | Create a Postgres, Redis, SQLite or other database for a project and wait until ready | `POST /v1/databases` |
+| `shadw_rotate_database_credentials` | New credentials; none returned | `POST /v1/databases/:id/rotate` |
+| `shadw_delete_database`, `shadw_delete_project` | Permanent; need `confirm_name` | `DELETE /v1/databases/:id`, `DELETE /v1/projects/:p` |
+| `shadw_create_api_key`, `shadw_revoke_api_key` | Mint a key (token shown once) or revoke one | `POST /v1/apikeys`, `DELETE /v1/apikeys/:id` |
+
+Create a database after its project exists. Shadw injects the connection string into the project's environment; the tools
+show only host, port, database and user, and the names of the env vars an app receives.
 
 `shadw_project_health` combines three readings:
 
@@ -68,7 +93,7 @@ Other MCP clients can use the same idea as JSON:
 It reports `down` when nothing is deployed or the URL fails to answer, and `degraded` when the last build failed or 5xx
 responses were logged. Otherwise it reports `healthy`.
 
-The server never deletes projects or deployments. Revoking a key is the only destructive tool, and it is marked
+Secret values are never returned: not env var values, not database connection strings. Destructive tools are marked
 `destructiveHint`. What a key can do is decided by the server from the key's role. A key cannot be minted with a higher
 role than the key that creates it.
 
