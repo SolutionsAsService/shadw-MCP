@@ -40,7 +40,7 @@ const toolsSrc = files["server/src/tools.js"];
 const blocks = toolsSrc.split("server.registerTool(").slice(1);
 // Helper functions a tool calls through: their API routes belong to that tool too.
 const helpers = Object.fromEntries(
-  ["waitForBuild", "projectHealth"].map((fn) => {
+  ["waitForBuild", "projectHealth", "databaseHealth", "resolveDatabase"].map((fn) => {
     const start = toolsSrc.indexOf(`export async function ${fn}(`);
     if (start < 0) throw new Error(`helper ${fn} not found`);
     return [fn, toolsSrc.slice(start, toolsSrc.indexOf("\n}\n", start))];
@@ -57,7 +57,16 @@ const tools = blocks.map((b) => {
   const kind = /destructiveHint:\s*true/.test(ann) ? "destructive" : ann.trim().startsWith("RO") ? "read" : "write";
   const body = b + Object.entries(helpers).filter(([fn]) => b.includes(fn + "(")).map(([, s]) => s).join("\n");
   // A literal path in the call, or a path assigned to a variable first (`const q = `/v1/logs?...``, read with GET).
-  const routes = [...body.matchAll(/(?:client\.(get|post|delete)\(\s*|const \w+ = )[`"](\/[^`"]+)[`"]/g)].map((m) => `${(m[1] ?? "get").toUpperCase()} ${m[2].replace(/\$\{enc\((\w+)\)\}/g, ":$1").replace(/\?.*$/, "")}`);
+  const clean = (p) => p.replace(/\$\{enc\((\w+)\)\}/g, ":$1").replace(/\?.*$/, "");
+  const routeSet = [];
+  for (const m of body.matchAll(/(?:client\.(get|post|delete)\(\s*|const (\w+) = )[`"](\/[^`"]+)[`"]/g)) {
+    // A path held in a variable takes its method from the guard() call that sends it, else GET.
+    const viaGuard = m[2] ? body.match(new RegExp(String.raw`guard\(\w+,\s*"(\w+)",\s*${m[2]}`)) : null;
+    routeSet.push(`${(m[1] ?? viaGuard?.[1] ?? "get").toUpperCase()} ${clean(m[3])}`);
+  }
+  for (const m of body.matchAll(/guard\(\w+,\s*"(\w+)",\s*[`"](\/[^`"]+)[`"]/g)) routeSet.push(`${m[1]} ${clean(m[2])}`);
+  if (/names\(client\)|deploymentsFromProjects\(client\)/.test(body)) routeSet.push("GET /v1/gitops/projects");
+  const routes = routeSet;
   // The inputSchema object literal, split on its top-level commas (one-line and multi-line schemas alike).
   const at = b.indexOf("inputSchema:");
   let paramsSrc = "";
@@ -88,9 +97,10 @@ const tools = blocks.map((b) => {
 const STAGES = [
   { id: "setup", page: "setup.html", step: "0", name: "Set up", verb: "Install", tools: [] },
   { id: "keys", page: "keys.html", step: "1", name: "Key", verb: "Authenticate", tools: ["shadw_whoami", "shadw_create_api_key", "shadw_list_api_keys", "shadw_revoke_api_key"] },
-  { id: "deploy", page: "deploy.html", step: "2", name: "Deploy", verb: "Ship", tools: ["shadw_deploy", "shadw_build_status", "shadw_cancel_build"] },
+  { id: "deploy", page: "deploy.html", step: "2", name: "Deploy", verb: "Ship", tools: ["shadw_deploy", "shadw_build_status", "shadw_cancel_build", "shadw_check_project_name", "shadw_set_env_var", "shadw_delete_env_var", "shadw_attach_domain", "shadw_delete_project"] },
   { id: "health", page: "health.html", step: "3", name: "Check", verb: "Check", tools: ["shadw_project_health", "shadw_logs", "shadw_platform_status", "shadw_list_projects", "shadw_project"] },
   { id: "rollback", page: "rollback.html", step: "4", name: "Roll back", verb: "Recover", tools: ["shadw_list_deployments", "shadw_promote_deployment", "shadw_redeploy_project"] },
+  { id: "data", page: "data.html", step: "5", name: "Data", verb: "Store", tools: ["shadw_list_databases", "shadw_get_database", "shadw_database_health", "shadw_create_database", "shadw_rotate_database_credentials", "shadw_delete_database"] },
 ];
 const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
 const staged = STAGES.flatMap((s) => s.tools);
@@ -111,6 +121,7 @@ const healthDefault = healthBlock.match(/range:[^\n]*\.default\("(\w+)"\)/)[1];
 const counts = { read: 0, write: 0, destructive: 0 };
 tools.forEach((t) => counts[t.kind]++);
 const envVars = [...new Set([...files["server/src/client.js"].matchAll(/env\.(SHADW_[A-Z_]+)/g)].map((m) => m[1]))];
+const dbKinds = files["server/src/client.js"].match(/DB_KINDS = \[([^\]]+)\]/)[1].match(/"(\w+)"/g).map((x) => x.slice(1, -1));
 const defaultApi = files["server/src/client.js"].match(/DEFAULT_API = "([^"]+)"/)[1];
 const testCount = (files["server/test/server.test.js"].match(/^test\(/gm) || []).length;
 const testedTools = new Set([...files["server/test/server.test.js"].matchAll(/call\("(shadw_\w+)"/g)].map((m) => m[1])).size;
@@ -132,6 +143,7 @@ const FIG = {
   waitMax: { value: waitMax, procedure: "timeout_seconds max in shadw_deploy" },
   logTail: { value: logTail, procedure: "summarizeBuild default tail in server/src/tools.js" },
   verdicts: { value: verdicts.length, procedure: "distinct status strings returned by projectHealth" },
+  dbKinds: { value: dbKinds.length, procedure: "entries of DB_KINDS in server/src/client.js" },
   rollbackCalls: { value: rollbackCalls, procedure: "calls on the rollback path: shadw_list_deployments (for the id), then shadw_promote_deployment" },
   testedTools: { value: testedTools, procedure: "distinct tools named in call(\"shadw_...\") in server/test/server.test.js" },
   timeoutMs: { value: timeoutMs, procedure: "the SHADW_TIMEOUT_MS fallback in resolveConfig, server/src/client.js" },
@@ -143,7 +155,7 @@ const FIG = {
 const fig = (k) => FIG[k].value;
 
 // ---- shared chrome ------------------------------------------------------------------------------------------
-const NAV = [["setup.html", "Set up"], ["keys.html", "Keys"], ["deploy.html", "Deploy"], ["health.html", "Health"], ["rollback.html", "Roll back"], ["tools.html", "Tools"]];
+const NAV = [["setup.html", "Set up"], ["keys.html", "Keys"], ["deploy.html", "Deploy"], ["health.html", "Health"], ["rollback.html", "Roll back"], ["data.html", "Data"], ["tools.html", "Tools"]];
 
 function page({ file, title, description, body, current }) {
   const nav = NAV.map(([href, label]) => `<a href="${href}"${href === current ? ' aria-current="page"' : ""}>${label}</a>`).join("");
@@ -202,6 +214,7 @@ const stageFigure = {
   deploy: [fig("waitDefault"), "seconds it waits for the build", `at most, by default (up to ${fig("waitMax")}); then state, URL, log tail`],
   health: [fig("verdicts"), "verdicts per project", verdicts.join(" · ")],
   rollback: [fig("rollbackCalls"), "calls to roll back", "list deployments, then make an earlier one live again"],
+  data: [fig("dbKinds"), "kinds of database", dbKinds.slice(0, 4).join(" · ") + " and more"],
 };
 
 // Each stage is a tile: a link (step, figure, unit) and, under it, that stage's tools as kind-marked cells (M5).
@@ -213,7 +226,7 @@ ${STAGES.map((s) => {
     <span class="num" id="n-${s.id}">${n}</span>
     <span class="unit" id="u-${s.id}">${unit}</span>
     <span class="sub">${sub}</span></a>
-    ${s.tools.length ? `<ul class="chips" aria-label="${s.name} tools">${s.tools.map(chip).join("")}</ul>` : `<p class="chips start"><a class="btn" href="setup.html">Set it up →</a><code>npm install</code></p>`}
+    ${s.tools.length ? `<ul class="chips" aria-label="${s.name} tools">${s.tools.slice(0, 3).map(chip).join("")}${s.tools.length > 3 ? `<li class="chip more"><a href="${s.page}"><code>+${s.tools.length - 3} more</code></a></li>` : ""}</ul>` : `<p class="chips start"><a class="btn" href="setup.html">Set it up →</a><code>npm install</code></p>`}
   </li>`;
 }).join("\n")}
 </ol>`;
@@ -235,7 +248,7 @@ const home = page({
 </div></section>
 <section class="band"><div class="wrap cols">
   <div class="c6"><h2>One server, the API the CLI already uses</h2><p>shadw-MCP sends the same requests as the <code>shadw</code> CLI in Dylan Wong's Shadw (<a href="https://github.com/dywongcloud/shadow/blob/9f7db47cb0232c5288898c808f76b1937a0e3844/crates/shadw-cli/src/client.rs">its client</a>): a bearer API key, an optional <code>x-hive-team</code> header, and the same routes (mostly <code>/v1</code>) on the Shadw control plane (default <code>${esc(defaultApi)}</code>). ${cite("server/src/client.js", "headers.authorization = `Bearer")}</p></div>
-  <div class="c6"><h2>The key decides what the agent may do</h2><p>The server never deletes a project or a deployment. Revoking a key is the only destructive tool, and it is marked <code>destructiveHint</code>. Whether a key may create another key, and with which role, is decided by the Shadw server, not by this one.</p><p><a class="btn" href="setup.html">Set it up</a> <a class="btn ghost" href="tools.html">See all ${fig("tools")} tools</a></p></div>
+  <div class="c6"><h2>The key decides what the agent may do</h2><p>The server is read-only until <code>SHADW_ENABLE_WRITES=1</code>. Every write previews the request and sends nothing until it is called with <code>confirm=true</code>, and a delete also needs the name typed back. The destructive tools are marked <code>destructiveHint</code>. Whether a key may create another key, and with which role, is decided by the Shadw server, not by this one.</p><p><a class="btn" href="setup.html">Set it up</a> <a class="btn ghost" href="tools.html">See all ${fig("tools")} tools</a></p></div>
 </div></section>`,
 });
 
@@ -290,6 +303,8 @@ cd shadw-MCP/server &amp;&amp; npm install</code></pre></li>
 <tr><td><code>SHADW_API_URL</code>, <code>SHADW_API</code></td><td>Control-plane base URL</td><td><code>${esc(defaultApi)}</code></td></tr>
 <tr><td><code>SHADW_TEAM</code></td><td>Team slug, sent as <code>x-hive-team</code></td><td>none: the key's own team</td></tr>
 <tr><td><code>SHADW_TIMEOUT_MS</code></td><td>Per-request timeout</td><td><code>${fig("timeoutMs")}</code></td></tr>
+<tr><td><code>SHADW_ENABLE_WRITES</code></td><td><code>1</code> registers the tools that change Shadw; each previews unless <code>confirm=true</code></td><td>off</td></tr>
+<tr><td><code>SHADW_MCP_STATE</code></td><td>File that remembers each deployed project's repository, for redeploys</td><td><code>~/.shadw-mcp/deployed-repos.json</code></td></tr>
 </tbody></table>
 <p>Without a key the server still starts, and says so on stderr; only <code>shadw_platform_status</code> works. ${cite("server/src/cli.js", "SHADW_API_KEY is not set")}</p>`),
   "keys.html": inner("keys.html", "keys.html", "Keys", "API keys and roles for agents using shadw-MCP.", `${fig("roles")} roles. Give the agent the lowest one that works.`, `
@@ -309,8 +324,13 @@ ${stageTools("deploy")}`),
 <p>Two other outcomes: a project the key's team does not have is an error, not a verdict ${cite("server/src/tools.js", "not found for this key's team")}; and when the logs cannot be read, the reason says so and the verdict is at least <code>degraded</code> ${cite("server/src/tools.js", "logs unavailable")}.</p>
 ${stageTools("health")}`),
   "rollback.html": inner("rollback.html", "rollback.html", "Roll back", "List deployments, roll back and redeploy with shadw-MCP.", `Roll back in ${fig("rollbackCalls")} calls: list, then promote.`, `
-<p class="lede">List a project's deployments, then promote one: promoting makes an earlier deployment the live (production) one again. Or rebuild from the linked branch. Nothing here deletes anything. ${cite("server/src/tools.js", "/promote`")}</p>
+<p class="lede">List a project's deployments, then promote one: promoting makes an earlier deployment the live (production) one again. Or rebuild from the linked branch. These are writes: they preview first and need <code>confirm=true</code>. ${cite("server/src/tools.js", "/promote`")}</p>
 ${stageTools("rollback")}`),
+  "data.html": inner("data.html", "data.html", "Data", "Create and check databases from an agent with shadw-MCP.", `${fig("dbKinds")} kinds of database, created and checked by an agent.`, `
+<p class="lede">Create a database for a project, wait until it is ready, then check it. Kinds: ${dbKinds.map((k) => `<code>${k}</code>`).join(", ")}. ${cite("server/src/client.js", "export const DB_KINDS")} Shadw puts the connection string in the project's environment, so no secret passes through the agent: a result shows only host, port, database and user, and the names of the env vars the app receives. ${cite("server/src/client.js", "export function cleanDb")}</p>
+<p><code>shadw_database_health</code> reports healthy only when the status is <code>ready</code> and the mode is <code>live</code>. It also checks that the project received the connection env vars, and warns when apps may not reach the database (no public hostname, or an advertised address on another host). ${cite("server/src/tools.js", "export async function databaseHealth")}</p>
+<p>Create a database after its project exists. Writes preview first and need <code>confirm=true</code>; deleting a database also needs its name typed back. ${cite("server/src/tools.js", "confirm_name must be exactly")}</p>
+${stageTools("data")}`),
   "tools.html": inner("tools.html", "tools.html", "Tools", `All ${fig("tools")} shadw-MCP tools, generated from the source.`, `All ${fig("tools")} tools, generated from <code>server/src/tools.js</code>.`, `
 <p class="lede">${fig("read")} read-only, ${fig("write")} write, ${fig("destructive")} destructive. This page is built from the tool definitions, so it cannot list a tool the server does not have. ${fig("tests")} tests call ${fig("testedTools")} of the ${fig("tools")} tools through a real MCP client against a mock Shadw API.</p>
 ${STAGES.filter((s) => s.tools.length).map((s) => `<h2 id="stage-${s.id}"><a href="${s.page}">${s.step} · ${s.name}</a></h2><div class="tools">${s.tools.map(toolCard).join("")}</div>`).join("\n")}`),

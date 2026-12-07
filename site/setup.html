@@ -21,7 +21,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="bar"><div class="wrap bar-in">
   <a class="brand" href="index.html" aria-label="shadw-MCP home"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#mark"/></svg><span>shadw<b>-MCP</b></span></a>
-  <nav aria-label="Pages"><a href="setup.html" aria-current="page">Set up</a><a href="keys.html">Keys</a><a href="deploy.html">Deploy</a><a href="health.html">Health</a><a href="rollback.html">Roll back</a><a href="tools.html">Tools</a></nav>
+  <nav aria-label="Pages"><a href="setup.html" aria-current="page">Set up</a><a href="keys.html">Keys</a><a href="deploy.html">Deploy</a><a href="health.html">Health</a><a href="rollback.html">Roll back</a><a href="data.html">Data</a><a href="tools.html">Tools</a></nav>
 </div></header>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <linearGradient id="ramp" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#e92a67"/><stop offset=".52" stop-color="#a853ba"/><stop offset="1" stop-color="#2a8af6"/></linearGradient>
@@ -45,18 +45,20 @@ cd shadw-MCP/server &amp;&amp; npm install</code></pre></li>
 }</code></pre></li>
 </ol>
 <h2>Settings</h2>
-<p>The server reads 6 environment variables; only the key is required. <a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/9eb38a61a2230f2fdc82e944e674403dd788c7a4/server/src/client.js#L17">server/src/client.js:17</a></p>
+<p>The server reads 7 environment variables; only the key is required. <a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/754a0d659dbc3cf8c64dfb4cebfccd578386cb07/server/src/client.js#L21">server/src/client.js:21</a></p>
 <table class="t"><thead><tr><th scope="col">Variable</th><th scope="col">Meaning</th><th scope="col">Default</th></tr></thead><tbody>
 <tr><td><code>SHADW_API_KEY</code>, <code>SHADW_TOKEN</code></td><td>Bearer API key</td><td>none</td></tr>
 <tr><td><code>SHADW_API_URL</code>, <code>SHADW_API</code></td><td>Control-plane base URL</td><td><code>https://api.shadw.cloud</code></td></tr>
 <tr><td><code>SHADW_TEAM</code></td><td>Team slug, sent as <code>x-hive-team</code></td><td>none: the key's own team</td></tr>
 <tr><td><code>SHADW_TIMEOUT_MS</code></td><td>Per-request timeout</td><td><code>30000</code></td></tr>
+<tr><td><code>SHADW_ENABLE_WRITES</code></td><td><code>1</code> registers the tools that change Shadw; each previews unless <code>confirm=true</code></td><td>off</td></tr>
+<tr><td><code>SHADW_MCP_STATE</code></td><td>File that remembers each deployed project's repository, for redeploys</td><td><code>~/.shadw-mcp/deployed-repos.json</code></td></tr>
 </tbody></table>
-<p>Without a key the server still starts, and says so on stderr; only <code>shadw_platform_status</code> works. <a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/9eb38a61a2230f2fdc82e944e674403dd788c7a4/server/src/cli.js#L6">server/src/cli.js:6</a></p></div></section>
+<p>Without a key the server still starts, and says so on stderr; only <code>shadw_platform_status</code> works. <a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/754a0d659dbc3cf8c64dfb4cebfccd578386cb07/server/src/cli.js#L6">server/src/cli.js:6</a></p></div></section>
 </main>
 <footer class="foot"><div class="wrap foot-in">
-  <p>shadw-MCP 0.1.0 talks to the Shadw control-plane API in <a href="https://github.com/dywongcloud/shadow">dywongcloud/shadow</a>. Source: <a href="https://github.com/SolutionsAsService/shadw-MCP">github.com/SolutionsAsService/shadw-MCP</a>. Every count, default, limit and version on this site is computed from the server's source at build time: <a href="facts.json">facts.json</a>.</p>
-  <nav aria-label="Footer"><a href="setup.html">Set up</a><a href="keys.html">Keys</a><a href="deploy.html">Deploy</a><a href="health.html">Health</a><a href="rollback.html">Roll back</a><a href="tools.html">Tools</a></nav>
+  <p>shadw-MCP 0.2.0 talks to the Shadw control-plane API in <a href="https://github.com/dywongcloud/shadow">dywongcloud/shadow</a>. Source: <a href="https://github.com/SolutionsAsService/shadw-MCP">github.com/SolutionsAsService/shadw-MCP</a>. Every count, default, limit and version on this site is computed from the server's source at build time: <a href="facts.json">facts.json</a>.</p>
+  <nav aria-label="Footer"><a href="setup.html">Set up</a><a href="keys.html">Keys</a><a href="deploy.html">Deploy</a><a href="health.html">Health</a><a href="rollback.html">Roll back</a><a href="data.html">Data</a><a href="tools.html">Tools</a></nav>
 </div></footer>
 </body>
 </html>

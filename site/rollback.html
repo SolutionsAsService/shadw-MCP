@@ -21,7 +21,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="bar"><div class="wrap bar-in">
   <a class="brand" href="index.html" aria-label="shadw-MCP home"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#mark"/></svg><span>shadw<b>-MCP</b></span></a>
-  <nav aria-label="Pages"><a href="setup.html">Set up</a><a href="keys.html">Keys</a><a href="deploy.html">Deploy</a><a href="health.html">Health</a><a href="rollback.html" aria-current="page">Roll back</a><a href="tools.html">Tools</a></nav>
+  <nav aria-label="Pages"><a href="setup.html">Set up</a><a href="keys.html">Keys</a><a href="deploy.html">Deploy</a><a href="health.html">Health</a><a href="rollback.html" aria-current="page">Roll back</a><a href="data.html">Data</a><a href="tools.html">Tools</a></nav>
 </div></header>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <linearGradient id="ramp" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#e92a67"/><stop offset=".52" stop-color="#a853ba"/><stop offset="1" stop-color="#2a8af6"/></linearGradient>
@@ -30,30 +30,30 @@
 <main id="main">
 <section class="head"><div class="wrap"><p class="kicker">4 · Roll back</p><h1>Roll back in 2 calls: list, then promote.</h1></div></section>
 <section class="body"><div class="wrap">
-<p class="lede">List a project's deployments, then promote one: promoting makes an earlier deployment the live (production) one again. Or rebuild from the linked branch. Nothing here deletes anything. <a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/9eb38a61a2230f2fdc82e944e674403dd788c7a4/server/src/tools.js#L309">server/src/tools.js:309</a></p>
+<p class="lede">List a project's deployments, then promote one: promoting makes an earlier deployment the live (production) one again. Or rebuild from the linked branch. These are writes: they preview first and need <code>confirm=true</code>. <a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/754a0d659dbc3cf8c64dfb4cebfccd578386cb07/server/src/tools.js#L548">server/src/tools.js:548</a></p>
 <div class="tools"><article class="tool k-read" id="shadw_list_deployments">
   <header><h3><code>shadw_list_deployments</code></h3><span class="kind">read</span></header>
-  <p>Deployments for the key's team (id, project, environment, state, URL), optionally for one project.</p>
-  <p class="routes"><code>GET /deployments</code></p>
+  <p>Deployments for the key's team (id, project, environment, state, URL), optionally for one project. When the deployments route refuses an API key, the list is built from each project's production deployment.</p>
+  <p class="routes"><code>GET /deployments</code> <code>GET /v1/gitops/projects</code></p>
   <dl class="params"><dt><code>project</code></dt><dd>optional</dd><dt><code>limit</code></dt><dd>default <code>50</code></dd></dl>
-  <p class="src"><a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/9eb38a61a2230f2fdc82e944e674403dd788c7a4/server/src/tools.js#L277">server/src/tools.js:277</a></p>
+  <p class="src"><a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/754a0d659dbc3cf8c64dfb4cebfccd578386cb07/server/src/tools.js#L347">server/src/tools.js:347</a></p>
 </article><article class="tool k-write" id="shadw_promote_deployment">
   <header><h3><code>shadw_promote_deployment</code></h3><span class="kind">write</span></header>
-  <p>Make a deployment the project's production deployment. Used to roll back.</p>
-  <p class="routes"><code>POST /v1/deployments/:id/promote</code></p>
+  <p>Make a deployment the project's production deployment. Used to roll back. Previews unless confirm=true.</p>
+  <p class="routes"><code>POST /v1/deployments/${enc(a.id)}/promote</code></p>
   <dl class="params"><dt><code>id</code></dt><dd>required</dd></dl>
-  <p class="src"><a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/9eb38a61a2230f2fdc82e944e674403dd788c7a4/server/src/tools.js#L302">server/src/tools.js:302</a></p>
+  <p class="src"><a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/754a0d659dbc3cf8c64dfb4cebfccd578386cb07/server/src/tools.js#L541">server/src/tools.js:541</a></p>
 </article><article class="tool k-write" id="shadw_redeploy_project">
   <header><h3><code>shadw_redeploy_project</code></h3><span class="kind">write</span></header>
-  <p>Rebuild and redeploy a project from its linked Git branch.</p>
-  <p class="routes"><code>POST /v1/projects/:project/redeploy</code></p>
+  <p>Rebuild and redeploy a project from its linked Git branch. Previews unless confirm=true. When the redeploy route answers 404, the repository remembered from the last deploy made through this MCP is deployed again under the same project.</p>
+  <p class="routes"><code>GET /v1/projects/${enc(a.project)}/redeploy</code> <code>POST /v1/git/deploy</code></p>
   <dl class="params"><dt><code>project</code></dt><dd>required</dd></dl>
-  <p class="src"><a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/9eb38a61a2230f2fdc82e944e674403dd788c7a4/server/src/tools.js#L313">server/src/tools.js:313</a></p>
+  <p class="src"><a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/754a0d659dbc3cf8c64dfb4cebfccd578386cb07/server/src/tools.js#L509">server/src/tools.js:509</a></p>
 </article></div></div></section>
 </main>
 <footer class="foot"><div class="wrap foot-in">
-  <p>shadw-MCP 0.1.0 talks to the Shadw control-plane API in <a href="https://github.com/dywongcloud/shadow">dywongcloud/shadow</a>. Source: <a href="https://github.com/SolutionsAsService/shadw-MCP">github.com/SolutionsAsService/shadw-MCP</a>. Every count, default, limit and version on this site is computed from the server's source at build time: <a href="facts.json">facts.json</a>.</p>
-  <nav aria-label="Footer"><a href="setup.html">Set up</a><a href="keys.html">Keys</a><a href="deploy.html">Deploy</a><a href="health.html">Health</a><a href="rollback.html">Roll back</a><a href="tools.html">Tools</a></nav>
+  <p>shadw-MCP 0.2.0 talks to the Shadw control-plane API in <a href="https://github.com/dywongcloud/shadow">dywongcloud/shadow</a>. Source: <a href="https://github.com/SolutionsAsService/shadw-MCP">github.com/SolutionsAsService/shadw-MCP</a>. Every count, default, limit and version on this site is computed from the server's source at build time: <a href="facts.json">facts.json</a>.</p>
+  <nav aria-label="Footer"><a href="setup.html">Set up</a><a href="keys.html">Keys</a><a href="deploy.html">Deploy</a><a href="health.html">Health</a><a href="rollback.html">Roll back</a><a href="data.html">Data</a><a href="tools.html">Tools</a></nav>
 </div></footer>
 </body>
 </html>

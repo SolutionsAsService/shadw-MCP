@@ -24,7 +24,7 @@ body{margin:0;background:#fff;color:#000}.wide{width:1600px;height:10px}.low{col
 <div class="shown" hidden>should be hidden</div><p class="tiny">tiny label</p></body></html>`);
 }
 const CHROME = ["C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"].find(existsSync);
-const PAGES = SELFTEST ? ["index.html"] : ["index.html", "setup.html", "keys.html", "deploy.html", "health.html", "rollback.html", "tools.html", "404.html"];
+const PAGES = SELFTEST ? ["index.html"] : ["index.html", "setup.html", "keys.html", "deploy.html", "health.html", "rollback.html", "data.html", "tools.html", "404.html"];
 const SIZES = SELFTEST ? [[375, 812]] : [[1280, 800], [375, 812]];
 const TYPES = { ".html": "text/html", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json" };
 
