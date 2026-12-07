@@ -91,6 +91,8 @@ const tools = blocks.map((b) => {
     const optional = /\.optional\(\)/.test(x) || def !== undefined;
     return { name, default: def, optional };
   });
+  // `...CONFIRM` spreads the shared confirm flag into every write tool's schema.
+  if (parts.some((x) => x.trim() === "...CONFIRM")) paramList.push({ name: "confirm", default: "false", optional: true });
   return { name, title, description, kind, routes: [...new Set(routes)], params: paramList, line: lineOf("server/src/tools.js", `"${name}",`) };
 });
 
@@ -269,8 +271,8 @@ const home = page({
   <div class="relay-box">${relay}</div>
 </div></section>
 <section class="band proof"><div class="wrap cols">
-  <div class="c5"><h2>A real run, recorded</h2><p>On 7 December 2026 an agent deployed a public repository to Shadw with these tools, attached a Postgres database and checked both. The preview sent nothing. The site is still up: <a href="https://fish-site.shadw.app/">fish-site.shadw.app</a>.</p><p class="muted">Output is copied from the run. The database was still provisioning when it was created; the health check a moment later found it ready and live.</p></div>
-  <div class="c7"><div class="term" role="img" aria-label="Terminal transcript of the recorded run"><div class="term-bar"><span></span><span></span><span></span><b>shadw-mcp · fish-site</b></div><pre class="term-body">${proofRun.map(([k, t]) => `<span class="t-${k}">${esc(t)}</span>`).join("\n")}</pre></div></div>
+  <div class="c5"><h2>A real run, recorded</h2><p>On 7 December 2026 an agent deployed a public repository to Shadw with these tools, attached a Postgres database and checked both. The preview sent nothing. The site is still up: <a href="https://fish-site.shadw.app/">fish-site.shadw.app</a>. The same calls are tested: ${fig("tests")} tests run them against a mock Shadw API (<a href="${REPO}/blob/${SRC_REF}/server/test/server.test.js">server/test/server.test.js</a>).</p><p class="muted">Output is copied from the run. The database was still provisioning when it was created; the health check a moment later found it ready and live.</p></div>
+  <div class="c7"><div class="term" role="img" aria-label="Terminal transcript of the recorded run"><div class="term-bar"><span></span><span></span><span></span><b>shadw-mcp · fish-site</b></div><div class="term-body">${proofRun.map(([k, t]) => `<span class="t-${k}">${esc(t)}</span>`).join("")}</div></div></div>
 </div></section>
 <section class="band"><div class="wrap cols">
   <div class="c6"><h2>One server, the API the CLI already uses</h2><p>shadw-MCP sends the same requests as the <code>shadw</code> CLI in Dylan Wong's Shadw (<a href="https://github.com/dywongcloud/shadow/blob/9f7db47cb0232c5288898c808f76b1937a0e3844/crates/shadw-cli/src/client.rs">its client</a>): a bearer API key, an optional <code>x-hive-team</code> header, and the same routes (mostly <code>/v1</code>) on the Shadw control plane (default <code>${esc(defaultApi)}</code>). ${cite("server/src/client.js", "headers.authorization = `Bearer")}</p></div>
@@ -285,12 +287,19 @@ const toolCard = (n) => {
     ? `<dl class="params">${t.params.map((p) => `<dt><code>${p.name}</code></dt><dd>${p.default !== undefined ? `default <code>${esc(p.default)}</code>` : p.optional ? "optional" : "required"}</dd>`).join("")}</dl>`
     : `<p class="muted">No parameters.</p>`;
   return `<article class="tool k-${t.kind}" id="${n}">
-  <header><h3><code>${n}</code></h3><span class="kind">${t.kind}</span></header>
+  <header><h3><code>${n}</code></h3><span class="kind k-${t.kind}">${KIND[t.kind]}</span></header>
   <p>${esc(t.description)}</p>
-  ${t.routes.length ? `<p class="routes">${t.routes.map((r) => `<code>${esc(r)}</code>`).join(" ")}</p>` : ""}
+  ${t.routes.length ? `<ul class="routes">${t.routes.map((r) => { const [m, ...p] = r.split(" "); return `<li><b class="m m-${m.toLowerCase()}">${m}</b><code>${esc(p.join(" "))}</code></li>`; }).join("")}</ul>` : ""}
   ${params}
-  <p class="src"><a class="cite" href="${REPO}/blob/${SRC_REF}/server/src/tools.js#L${t.line}">server/src/tools.js:${t.line}</a></p>
+  <p class="src"><a class="cite" href="${REPO}/blob/${SRC_REF}/server/src/tools.js#L${t.line}">source: tools.js line ${t.line}</a></p>
 </article>`;
+};
+
+// The wire from the landing, carried onto each stage page: six stations, this page's lit.
+const strip = (file) => {
+  const here = STAGES.findIndex((s) => s.page === file);
+  if (here < 0) return "";
+  return `<ol class="strip" aria-label="Stages">${STAGES.map((s, i) => `<li${i === here ? ' class="on" aria-current="step"' : ""}><a href="${s.page}"><i aria-hidden="true"></i><span>${esc(s.name)}</span></a></li>`).join("")}</ol>`;
 };
 
 const inner = (file, current, title, description, lede, sections) =>
@@ -299,11 +308,11 @@ const inner = (file, current, title, description, lede, sections) =>
     current,
     title: `${title} · shadw-MCP`,
     description,
-    body: `<section class="head"><div class="wrap"><p class="kicker">${STAGES.find((s) => s.page === file)?.step ?? "Reference"}${STAGES.find((s) => s.page === file) ? " · " + esc(title) : ""}</p><h1>${lede}</h1></div></section>
+    body: `<section class="head"><div class="wrap"><p class="kicker">${STAGES.find((s) => s.page === file)?.step ?? "Reference"}${STAGES.find((s) => s.page === file) ? " · " + esc(title) : ""}</p><h1>${lede}</h1>${strip(file)}</div></section>
 <section class="body"><div class="wrap">${sections}</div></section>`,
   });
 
-const stageTools = (id) => `<div class="tools">${STAGES.find((s) => s.id === id).tools.map(toolCard).join("")}</div>`;
+const stageTools = (id) => `${legend}<div class="tools">${STAGES.find((s) => s.id === id).tools.map(toolCard).join("")}</div>`;
 
 const pages = {
   "index.html": home,

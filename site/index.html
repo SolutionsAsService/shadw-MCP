@@ -76,22 +76,8 @@
 </ol></div>
 </div></section>
 <section class="band proof"><div class="wrap cols">
-  <div class="c5"><h2>A real run, recorded</h2><p>On 7 December 2026 an agent deployed a public repository to Shadw with these tools, attached a Postgres database and checked both. The preview sent nothing. The site is still up: <a href="https://fish-site.shadw.app/">fish-site.shadw.app</a>.</p><p class="muted">Output is copied from the run. The database was still provisioning when it was created; the health check a moment later found it ready and live.</p></div>
-  <div class="c7"><div class="term" role="img" aria-label="Terminal transcript of the recorded run"><div class="term-bar"><span></span><span></span><span></span><b>shadw-mcp · fish-site</b></div><pre class="term-body"><span class="t-cmd">$ shadw_deploy(repo_url=&quot;.../fish-site&quot;, project=&quot;fish-site&quot;)</span>
-<span class="t-dim">  dry_run: true · POST /v1/git/deploy · nothing sent</span>
-<span class="t-cmd">$ shadw_deploy(..., confirm=true)</span>
-<span class="t-dim">  Cloning github.com/SolutionsAsService/fish-site</span>
-<span class="t-dim">  Detected fluid.json: using project configuration.</span>
-<span class="t-dim">  Functions: 0, Static assets prepared.</span>
-<span class="t-ok">  Deployment ready. Aliased to fish-site.shadw.app</span>
-<span class="t-cmd">$ shadw_create_database(name=&quot;fish-db&quot;, project=&quot;fish-site&quot;, kind=&quot;postgres&quot;, confirm=true)</span>
-<span class="t-dim">  status: provisioning · kind: postgres · connection values hidden</span>
-<span class="t-cmd">$ shadw_database_health(&quot;fish-db&quot;)</span>
-<span class="t-ok">  healthy: true · status: ready · mode: live</span>
-<span class="t-dim">  attached_to_project: true</span>
-<span class="t-dim">  project_env_names: FISH_DB_DATABASE_URL, FISH_DB_PRISMA_DATABASE_URL</span>
-<span class="t-cmd">$ shadw_project_health(&quot;fish-site&quot;)</span>
-<span class="t-ok">  status: healthy · live: HTTP 200 in 447 ms</span></pre></div></div>
+  <div class="c5"><h2>A real run, recorded</h2><p>On 7 December 2026 an agent deployed a public repository to Shadw with these tools, attached a Postgres database and checked both. The preview sent nothing. The site is still up: <a href="https://fish-site.shadw.app/">fish-site.shadw.app</a>. The same calls are tested: 20 tests run them against a mock Shadw API (<a href="https://github.com/SolutionsAsService/shadw-MCP/blob/2eeac647e452c911caeea2055b34fae8666de1d0/server/test/server.test.js">server/test/server.test.js</a>).</p><p class="muted">Output is copied from the run. The database was still provisioning when it was created; the health check a moment later found it ready and live.</p></div>
+  <div class="c7"><div class="term" role="img" aria-label="Terminal transcript of the recorded run"><div class="term-bar"><span></span><span></span><span></span><b>shadw-mcp · fish-site</b></div><div class="term-body"><span class="t-cmd">$ shadw_deploy(repo_url=&quot;.../fish-site&quot;, project=&quot;fish-site&quot;)</span><span class="t-dim">  dry_run: true · POST /v1/git/deploy · nothing sent</span><span class="t-cmd">$ shadw_deploy(..., confirm=true)</span><span class="t-dim">  Cloning github.com/SolutionsAsService/fish-site</span><span class="t-dim">  Detected fluid.json: using project configuration.</span><span class="t-dim">  Functions: 0, Static assets prepared.</span><span class="t-ok">  Deployment ready. Aliased to fish-site.shadw.app</span><span class="t-cmd">$ shadw_create_database(name=&quot;fish-db&quot;, project=&quot;fish-site&quot;, kind=&quot;postgres&quot;, confirm=true)</span><span class="t-dim">  status: provisioning · kind: postgres · connection values hidden</span><span class="t-cmd">$ shadw_database_health(&quot;fish-db&quot;)</span><span class="t-ok">  healthy: true · status: ready · mode: live</span><span class="t-dim">  attached_to_project: true</span><span class="t-dim">  project_env_names: FISH_DB_DATABASE_URL, FISH_DB_PRISMA_DATABASE_URL</span><span class="t-cmd">$ shadw_project_health(&quot;fish-site&quot;)</span><span class="t-ok">  status: healthy · live: HTTP 200 in 447 ms</span></div></div></div>
 </div></section>
 <section class="band"><div class="wrap cols">
   <div class="c6"><h2>One server, the API the CLI already uses</h2><p>shadw-MCP sends the same requests as the <code>shadw</code> CLI in Dylan Wong's Shadw (<a href="https://github.com/dywongcloud/shadow/blob/9f7db47cb0232c5288898c808f76b1937a0e3844/crates/shadw-cli/src/client.rs">its client</a>): a bearer API key, an optional <code>x-hive-team</code> header, and the same routes (mostly <code>/v1</code>) on the Shadw control plane (default <code>https://api.shadw.cloud</code>). <a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/2eeac647e452c911caeea2055b34fae8666de1d0/server/src/client.js#L44">server/src/client.js:44</a></p></div>
