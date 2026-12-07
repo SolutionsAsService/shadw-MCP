@@ -55,10 +55,15 @@ function handler(req, res) {
         return send(200, [
           { project: "site", git: { branch: "main" }, production: { alias: `${base}/site/ok`, id: "d1", state: "ready" }, settings: { last_build: { id: "b1", state: "ready" }, env: [{ key: "SITE_DB_DATABASE_URL" }, { key: "OTHER" }] } },
           { project: "flaky", production: { alias: `${base}/site/ok` }, settings: { last_build: { id: "b2", state: "error" } } },
+          { project: "nogit", production: null, settings: {} },
           { project: "dead", production: { alias: `${base}/site/broken` }, settings: { last_build: { state: "ready" } } },
         ]);
       case "GET /v1/logs":
         return send(200, url.searchParams.get("project") === "flaky" ? [{ status: 500 }, { status: 503 }] : []);
+      case "GET /v1/projects/nogit/settings":
+        return send(200, { last_build: { id: "b7", state: "ready" }, env: [] });
+      case "GET /v1/projects/site/settings":
+        return send(200, { env: [{ key: "SITE_DB_DATABASE_URL" }] });
       case "GET /v1/databases":
         return send(200, dbDeleted ? DBS().slice(1) : DBS());
       case "GET /v1/projects/site/databases":
@@ -83,7 +88,7 @@ function handler(req, res) {
         return send(200, { deleted: true });
       case "GET /deployments":
         if (depsRefused) return send(401, "api keys are refused here");
-        return send(200, [{ id: "d1", project: "site", target: "production", state: "ready", alias: "site.shadw.app", git: { branch: "main" } }, { id: "d2", project: "other" }]);
+        return send(200, [{ id: "d7", project: "nogit", production: true, target: "production", state: "ready", alias: `${base}/site/ok`, created_at_ms: 2 }, { id: "d6", project: "nogit", production: true, target: "production", state: "ready", alias: `${base}/site/broken`, created_at_ms: 1 }].concat( [{ id: "d1", project: "site", target: "production", state: "ready", alias: "site.shadw.app", git: { branch: "main" } }, { id: "d2", project: "other" }]));
       case "POST /v1/deployments/d1/promote":
         return send(200, { promoted: "d1" });
       default:
@@ -317,4 +322,17 @@ test("set_env_var never echoes the value", async () => {
   const { value } = await call("shadw_set_env_var", { project: "site", key: "TOKEN", value: "hunter2", confirm: true });
   assert.deepEqual(value, { ok: true, project: "site", key: "TOKEN" });
   assert.equal(lastSeen("POST", "/v1/projects/site/env").body.value, "hunter2");
+});
+
+test("health reads the deployments route when the project listing has production: null", async () => {
+  const h = (await call("shadw_project_health", { project: "nogit" })).value;
+  assert.equal(h.status, "healthy", JSON.stringify(h));
+  assert.equal(h.production.id, "d7");
+  assert.equal(h.last_build.id, "b7");
+  assert.equal(h.live.status, 200);
+});
+
+test("list_databases filters by project from the team list", async () => {
+  const none = (await call("shadw_list_databases", { project: "nogit" })).value;
+  assert.equal(none.count, 0);
 });

@@ -65,8 +65,24 @@ export async function projectHealth(client, project, { fetchImpl = globalThis.fe
   const row = projects.find((p) => p?.project === project);
   if (!row) throw new ShadwError(`project "${project}" not found for this key's team`, 404, null);
 
-  const lastBuild = get(row, "settings.last_build") ?? null;
-  const alias = get(row, "production.alias") ?? null;
+  let production = row.production ?? null;
+  let lastBuild = get(row, "settings.last_build") ?? null;
+  if (!production || !lastBuild) {
+    // Some hosts list every project with production: null; the deployments route and the project's settings still know.
+    if (!production) {
+      try {
+        const mine = asList(await client.get("/deployments")).filter((d) => d?.project === project && (d.production || d.target === "production"));
+        const latest = mine.sort((a, b) => (b.created_at_ms ?? 0) - (a.created_at_ms ?? 0))[0];
+        if (latest) production = { alias: latest.alias, id: latest.id, state: latest.state };
+      } catch {}
+    }
+    if (!lastBuild) {
+      try {
+        lastBuild = (await client.get(`/v1/projects/${enc(project)}/settings`))?.last_build ?? null;
+      } catch {}
+    }
+  }
+  const alias = production?.alias ?? null;
   if (lastBuild?.state && lastBuild.state !== "ready" && TERMINAL_BUILD_STATES.has(lastBuild.state)) {
     reasons.push(`last build ${lastBuild.id ?? ""} ended ${lastBuild.state}`.replace("  ", " "));
   }
@@ -95,7 +111,7 @@ export async function projectHealth(client, project, { fetchImpl = globalThis.fe
     project,
     status,
     reasons,
-    production: row.production ?? null,
+    production,
     last_build: lastBuild,
     git: row.git ?? null,
     live,
@@ -178,8 +194,9 @@ export async function databaseHealth(client, ref) {
   out.warnings = warnings;
   if (db.project) {
     try {
-      const row = asList(await client.get("/v1/gitops/projects")).find((r) => r?.project === db.project);
-      const env = get(row, "settings.env") ?? [];
+      // The project's own settings are authoritative; the gitops listing can carry an empty env.
+      let env = await client.get(`/v1/projects/${enc(db.project)}/settings`).then((x) => x?.env, () => null);
+      if (!Array.isArray(env) || !env.length) env = get(asList(await client.get("/v1/gitops/projects")).find((r) => r?.project === db.project), "settings.env") ?? [];
       const have = [...new Set(env.map((e) => e?.key ?? e?.name).filter(Boolean))];
       const mine = dbEnvNames(have, db.name);
       out.attached_to_project = mine.length > 0;
@@ -413,8 +430,9 @@ export function registerTools(server, client, { fetchImpl = globalThis.fetch, wr
       annotations: RO,
     },
     wrap(async ({ project, kind }) => {
-      const rows = asList(await client.get(project ? `/v1/projects/${enc(project)}/databases` : "/v1/databases")).filter((r) => r && typeof r === "object");
-      const list = rows.filter((r) => !kind || r.kind === kind).map(cleanDb);
+      // The project-scoped route answers an empty list on some hosts, so filter the team's list instead.
+      const rows = asList(await client.get("/v1/databases")).filter((r) => r && typeof r === "object");
+      const list = rows.filter((r) => (!kind || r.kind === kind) && (!project || r.project === project)).map(cleanDb);
       return { databases: list, count: list.length, kinds_available: DB_KINDS };
     }),
   );
