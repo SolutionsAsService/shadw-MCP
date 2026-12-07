@@ -29,56 +29,72 @@
 </defs></svg>
 <main id="main">
 <section class="hero"><div class="wrap">
-  <h1>Give an agent a Shadw key. It deploys, checks and rolls back.</h1>
-  <p class="what">An MCP (Model Context Protocol) server: it gives Claude Code, or any MCP client, 26 tools for Shadw.</p>
-  <div class="relay-box"><div class="wire" aria-hidden="true"></div><ol class="relay" aria-label="What an agent does with shadw-MCP, in order">
+  <div class="hero-copy">
+    <p class="kicker">MCP server for Shadw · v0.2.0</p>
+    <h1>Give an agent a Shadw key. It deploys, checks and rolls back.</h1>
+    <p class="what">An MCP (Model Context Protocol) server: it gives Claude Code, or any MCP client, 26 tools for Shadw.<span class="wide"> Reads are on by default. Writes are off until you turn them on, and every one previews first.</span></p>
+    <p class="cta"><a class="btn" href="setup.html">Set it up</a> <a class="btn ghost" href="tools.html">All 26 tools</a></p>
+    <p class="legend"><span class="lg k-read"></span>13 read-only <span class="lg k-write"></span>9 write <span class="lg k-destructive"></span>4 destructive <a href="tools.html">all 26 tools →</a></p>
+  </div>
+  <div class="relay-box"><ol class="relay" aria-label="What an agent does with shadw-MCP, in order">
   <li class="stage s-setup">
     <a class="tile" href="setup.html" aria-labelledby="s-setup n-setup u-setup"><span class="step" id="s-setup">0 · Set up</span>
     <span class="num" id="n-setup">1</span>
     <span class="unit" id="u-setup">key to set</span>
     <span class="sub"><code>SHADW_API_KEY</code></span></a>
-    <p class="chips start"><a class="btn" href="setup.html">Set it up →</a><code>npm install</code></p>
   </li>
   <li class="stage s-keys">
     <a class="tile" href="keys.html" aria-labelledby="s-keys n-keys u-keys"><span class="step" id="s-keys">1 · Key</span>
     <span class="num" id="n-keys">4</span>
     <span class="unit" id="u-keys">roles a key can carry</span>
     <span class="sub">viewer · member · admin · owner</span></a>
-    <ul class="chips" aria-label="Key tools"><li class="chip k-read"><a href="tools.html#shadw_whoami"><code>whoami</code><span class="sr">, read-only</span></a></li><li class="chip k-write"><a href="tools.html#shadw_create_api_key"><code>create_api_key</code><span class="sr">, write</span></a></li><li class="chip k-read"><a href="tools.html#shadw_list_api_keys"><code>list_api_keys</code><span class="sr">, read-only</span></a></li><li class="chip more"><a href="keys.html"><code>+1 more</code></a></li></ul>
   </li>
   <li class="stage s-deploy">
     <a class="tile" href="deploy.html" aria-labelledby="s-deploy n-deploy u-deploy"><span class="step" id="s-deploy">2 · Deploy</span>
     <span class="num" id="n-deploy">600</span>
     <span class="unit" id="u-deploy">seconds it waits for the build</span>
     <span class="sub">at most, by default (up to 3600); then state, URL, log tail</span></a>
-    <ul class="chips" aria-label="Deploy tools"><li class="chip k-write"><a href="tools.html#shadw_deploy"><code>deploy</code><span class="sr">, write</span></a></li><li class="chip k-read"><a href="tools.html#shadw_build_status"><code>build_status</code><span class="sr">, read-only</span></a></li><li class="chip k-write"><a href="tools.html#shadw_cancel_build"><code>cancel_build</code><span class="sr">, write</span></a></li><li class="chip more"><a href="deploy.html"><code>+5 more</code></a></li></ul>
   </li>
   <li class="stage s-health">
     <a class="tile" href="health.html" aria-labelledby="s-health n-health u-health"><span class="step" id="s-health">3 · Check</span>
     <span class="num" id="n-health">3</span>
     <span class="unit" id="u-health">verdicts per project</span>
     <span class="sub">down · degraded · healthy</span></a>
-    <ul class="chips" aria-label="Check tools"><li class="chip k-read"><a href="tools.html#shadw_project_health"><code>project_health</code><span class="sr">, read-only</span></a></li><li class="chip k-read"><a href="tools.html#shadw_logs"><code>logs</code><span class="sr">, read-only</span></a></li><li class="chip k-read"><a href="tools.html#shadw_platform_status"><code>platform_status</code><span class="sr">, read-only</span></a></li><li class="chip more"><a href="health.html"><code>+2 more</code></a></li></ul>
   </li>
   <li class="stage s-rollback">
     <a class="tile" href="rollback.html" aria-labelledby="s-rollback n-rollback u-rollback"><span class="step" id="s-rollback">4 · Roll back</span>
     <span class="num" id="n-rollback">2</span>
     <span class="unit" id="u-rollback">calls to roll back</span>
     <span class="sub">list deployments, then make an earlier one live again</span></a>
-    <ul class="chips" aria-label="Roll back tools"><li class="chip k-read"><a href="tools.html#shadw_list_deployments"><code>list_deployments</code><span class="sr">, read-only</span></a></li><li class="chip k-write"><a href="tools.html#shadw_promote_deployment"><code>promote_deployment</code><span class="sr">, write</span></a></li><li class="chip k-write"><a href="tools.html#shadw_redeploy_project"><code>redeploy_project</code><span class="sr">, write</span></a></li></ul>
   </li>
   <li class="stage s-data">
     <a class="tile" href="data.html" aria-labelledby="s-data n-data u-data"><span class="step" id="s-data">5 · Data</span>
     <span class="num" id="n-data">9</span>
     <span class="unit" id="u-data">kinds of database</span>
     <span class="sub">postgres · redis · blob · queue and more</span></a>
-    <ul class="chips" aria-label="Data tools"><li class="chip k-read"><a href="tools.html#shadw_list_databases"><code>list_databases</code><span class="sr">, read-only</span></a></li><li class="chip k-read"><a href="tools.html#shadw_get_database"><code>get_database</code><span class="sr">, read-only</span></a></li><li class="chip k-read"><a href="tools.html#shadw_database_health"><code>database_health</code><span class="sr">, read-only</span></a></li><li class="chip more"><a href="data.html"><code>+3 more</code></a></li></ul>
   </li>
 </ol></div>
-  <p class="legend"><span class="lg k-read"></span>13 read-only <span class="lg k-write"></span>9 write <span class="lg k-destructive"></span>4 destructive <a href="tools.html">all 26 tools →</a></p>
+</div></section>
+<section class="band proof"><div class="wrap cols">
+  <div class="c5"><h2>A real run, recorded</h2><p>On 7 December 2026 an agent deployed a public repository to Shadw with these tools, attached a Postgres database and checked both. The preview sent nothing. The site is still up: <a href="https://fish-site.shadw.app/">fish-site.shadw.app</a>.</p><p class="muted">Output is copied from the run. The database was still provisioning when it was created; the health check a moment later found it ready and live.</p></div>
+  <div class="c7"><div class="term" role="img" aria-label="Terminal transcript of the recorded run"><div class="term-bar"><span></span><span></span><span></span><b>shadw-mcp · fish-site</b></div><pre class="term-body"><span class="t-cmd">$ shadw_deploy(repo_url=&quot;.../fish-site&quot;, project=&quot;fish-site&quot;)</span>
+<span class="t-dim">  dry_run: true · POST /v1/git/deploy · nothing sent</span>
+<span class="t-cmd">$ shadw_deploy(..., confirm=true)</span>
+<span class="t-dim">  Cloning github.com/SolutionsAsService/fish-site</span>
+<span class="t-dim">  Detected fluid.json: using project configuration.</span>
+<span class="t-dim">  Functions: 0, Static assets prepared.</span>
+<span class="t-ok">  Deployment ready. Aliased to fish-site.shadw.app</span>
+<span class="t-cmd">$ shadw_create_database(name=&quot;fish-db&quot;, project=&quot;fish-site&quot;, kind=&quot;postgres&quot;, confirm=true)</span>
+<span class="t-dim">  status: provisioning · kind: postgres · connection values hidden</span>
+<span class="t-cmd">$ shadw_database_health(&quot;fish-db&quot;)</span>
+<span class="t-ok">  healthy: true · status: ready · mode: live</span>
+<span class="t-dim">  attached_to_project: true</span>
+<span class="t-dim">  project_env_names: FISH_DB_DATABASE_URL, FISH_DB_PRISMA_DATABASE_URL</span>
+<span class="t-cmd">$ shadw_project_health(&quot;fish-site&quot;)</span>
+<span class="t-ok">  status: healthy · live: HTTP 200 in 447 ms</span></pre></div></div>
 </div></section>
 <section class="band"><div class="wrap cols">
-  <div class="c6"><h2>One server, the API the CLI already uses</h2><p>shadw-MCP sends the same requests as the <code>shadw</code> CLI in Dylan Wong's Shadw (<a href="https://github.com/dywongcloud/shadow/blob/9f7db47cb0232c5288898c808f76b1937a0e3844/crates/shadw-cli/src/client.rs">its client</a>): a bearer API key, an optional <code>x-hive-team</code> header, and the same routes (mostly <code>/v1</code>) on the Shadw control plane (default <code>https://api.shadw.cloud</code>). <a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/b3c1083a8c47fd672cb796732c7b44823fef608d/server/src/client.js#L44">server/src/client.js:44</a></p></div>
+  <div class="c6"><h2>One server, the API the CLI already uses</h2><p>shadw-MCP sends the same requests as the <code>shadw</code> CLI in Dylan Wong's Shadw (<a href="https://github.com/dywongcloud/shadow/blob/9f7db47cb0232c5288898c808f76b1937a0e3844/crates/shadw-cli/src/client.rs">its client</a>): a bearer API key, an optional <code>x-hive-team</code> header, and the same routes (mostly <code>/v1</code>) on the Shadw control plane (default <code>https://api.shadw.cloud</code>). <a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/2eeac647e452c911caeea2055b34fae8666de1d0/server/src/client.js#L44">server/src/client.js:44</a></p></div>
   <div class="c6"><h2>The key decides what the agent may do</h2><p>The server is read-only until <code>SHADW_ENABLE_WRITES=1</code>. Every write previews the request and sends nothing until it is called with <code>confirm=true</code>, and a delete also needs the name typed back. The destructive tools are marked <code>destructiveHint</code>. Whether a key may create another key, and with which role, is decided by the Shadw server, not by this one.</p><p><a class="btn" href="setup.html">Set it up</a> <a class="btn ghost" href="tools.html">See all 26 tools</a></p></div>
 </div></section>
 </main>

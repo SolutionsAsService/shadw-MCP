@@ -76,6 +76,10 @@
     "tests": {
       "value": 20,
       "procedure": "top-level test( calls in server/test/server.test.js; run `npm test`"
+    },
+    "recordedRun": {
+      "value": "7 December 2026",
+      "procedure": "the transcript on the landing was copied from a real run of shadw_deploy, shadw_create_database, shadw_database_health and shadw_project_health against api.shadw.cloud; it is recorded, not computed"
     }
   },
   "tools": [

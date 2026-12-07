@@ -30,25 +30,25 @@
 <main id="main">
 <section class="head"><div class="wrap"><p class="kicker">4 · Roll back</p><h1>Roll back in 2 calls: list, then promote.</h1></div></section>
 <section class="body"><div class="wrap">
-<p class="lede">List a project's deployments, then promote one: promoting makes an earlier deployment the live (production) one again. Or rebuild from the linked branch. These are writes: they preview first and need <code>confirm=true</code>. <a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/b3c1083a8c47fd672cb796732c7b44823fef608d/server/src/tools.js#L566">server/src/tools.js:566</a></p>
+<p class="lede">List a project's deployments, then promote one: promoting makes an earlier deployment the live (production) one again. Or rebuild from the linked branch. These are writes: they preview first and need <code>confirm=true</code>. <a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/2eeac647e452c911caeea2055b34fae8666de1d0/server/src/tools.js#L566">server/src/tools.js:566</a></p>
 <div class="tools"><article class="tool k-read" id="shadw_list_deployments">
   <header><h3><code>shadw_list_deployments</code></h3><span class="kind">read</span></header>
   <p>Deployments for the key's team (id, project, environment, state, URL), optionally for one project. When the deployments route refuses an API key, the list is built from each project's production deployment.</p>
   <p class="routes"><code>GET /deployments</code> <code>GET /v1/gitops/projects</code></p>
   <dl class="params"><dt><code>project</code></dt><dd>optional</dd><dt><code>limit</code></dt><dd>default <code>50</code></dd></dl>
-  <p class="src"><a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/b3c1083a8c47fd672cb796732c7b44823fef608d/server/src/tools.js#L364">server/src/tools.js:364</a></p>
+  <p class="src"><a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/2eeac647e452c911caeea2055b34fae8666de1d0/server/src/tools.js#L364">server/src/tools.js:364</a></p>
 </article><article class="tool k-write" id="shadw_promote_deployment">
   <header><h3><code>shadw_promote_deployment</code></h3><span class="kind">write</span></header>
   <p>Make a deployment the project's production deployment. Used to roll back. Previews unless confirm=true.</p>
   <p class="routes"><code>POST /v1/deployments/:id/promote</code></p>
   <dl class="params"><dt><code>id</code></dt><dd>required</dd></dl>
-  <p class="src"><a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/b3c1083a8c47fd672cb796732c7b44823fef608d/server/src/tools.js#L559">server/src/tools.js:559</a></p>
+  <p class="src"><a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/2eeac647e452c911caeea2055b34fae8666de1d0/server/src/tools.js#L559">server/src/tools.js:559</a></p>
 </article><article class="tool k-write" id="shadw_redeploy_project">
   <header><h3><code>shadw_redeploy_project</code></h3><span class="kind">write</span></header>
   <p>Rebuild and redeploy a project from its linked Git branch. Previews unless confirm=true. When the redeploy route answers 404, the repository remembered from the last deploy made through this MCP is deployed again under the same project.</p>
   <p class="routes"><code>POST /v1/projects/:project/redeploy</code> <code>POST /v1/git/deploy</code></p>
   <dl class="params"><dt><code>project</code></dt><dd>required</dd></dl>
-  <p class="src"><a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/b3c1083a8c47fd672cb796732c7b44823fef608d/server/src/tools.js#L527">server/src/tools.js:527</a></p>
+  <p class="src"><a class="cite" href="https://github.com/SolutionsAsService/shadw-MCP/blob/2eeac647e452c911caeea2055b34fae8666de1d0/server/src/tools.js#L527">server/src/tools.js:527</a></p>
 </article></div></div></section>
 </main>
 <footer class="foot"><div class="wrap foot-in">

@@ -217,7 +217,7 @@ const stageFigure = {
   data: [fig("dbKinds"), "kinds of database", dbKinds.slice(0, 4).join(" · ") + " and more"],
 };
 
-// Each stage is a tile: a link (step, figure, unit) and, under it, that stage's tools as kind-marked cells (M5).
+// Each stage is one station on a vertical wire: its figure, its step and unit, and a link to its page. The tools sit on the stage pages.
 const relay = `<ol class="relay" aria-label="What an agent does with shadw-MCP, in order">
 ${STAGES.map((s) => {
   const [n, unit, sub] = stageFigure[s.id];
@@ -226,14 +226,32 @@ ${STAGES.map((s) => {
     <span class="num" id="n-${s.id}">${n}</span>
     <span class="unit" id="u-${s.id}">${unit}</span>
     <span class="sub">${sub}</span></a>
-    ${s.tools.length ? `<ul class="chips" aria-label="${s.name} tools">${s.tools.slice(0, 3).map(chip).join("")}${s.tools.length > 3 ? `<li class="chip more"><a href="${s.page}"><code>+${s.tools.length - 3} more</code></a></li>` : ""}</ul>` : `<p class="chips start"><a class="btn" href="setup.html">Set it up →</a><code>npm install</code></p>`}
   </li>`;
 }).join("\n")}
 </ol>`;
 
 const legend = `<p class="legend"><span class="lg k-read"></span>${fig("read")} read-only <span class="lg k-write"></span>${fig("write")} write <span class="lg k-destructive"></span>${fig("destructive")} destructive <a href="tools.html">all ${fig("tools")} tools →</a></p>`;
 
-const wire = `<div class="wire" aria-hidden="true"></div>`;
+// A recorded run (7 December 2026, shadw-mcp 0.2.0 against api.shadw.cloud); copied from the tool results, not generated.
+const proofRun = [
+  ["cmd", '$ shadw_deploy(repo_url=".../fish-site", project="fish-site")'],
+  ["dim", "  dry_run: true · POST /v1/git/deploy · nothing sent"],
+  ["cmd", "$ shadw_deploy(..., confirm=true)"],
+  ["dim", "  Cloning github.com/SolutionsAsService/fish-site"],
+  ["dim", "  Detected fluid.json: using project configuration."],
+  ["dim", "  Functions: 0, Static assets prepared."],
+  ["ok", "  Deployment ready. Aliased to fish-site.shadw.app"],
+  ["cmd", '$ shadw_create_database(name="fish-db", project="fish-site", kind="postgres", confirm=true)'],
+  ["dim", "  status: provisioning · kind: postgres · connection values hidden"],
+  ["cmd", '$ shadw_database_health("fish-db")'],
+  ["ok", "  healthy: true · status: ready · mode: live"],
+  ["dim", "  attached_to_project: true"],
+  ["dim", "  project_env_names: FISH_DB_DATABASE_URL, FISH_DB_PRISMA_DATABASE_URL"],
+  ["cmd", '$ shadw_project_health("fish-site")'],
+  ["ok", "  status: healthy · live: HTTP 200 in 447 ms"],
+];
+FIG.recordedRun = { value: "7 December 2026", procedure: "the transcript on the landing was copied from a real run of shadw_deploy, shadw_create_database, shadw_database_health and shadw_project_health against api.shadw.cloud; it is recorded, not computed" };
+
 
 const home = page({
   file: "index.html",
@@ -241,10 +259,18 @@ const home = page({
   title: "shadw-MCP: give an agent a Shadw key",
   description: `An MCP server with ${fig("tools")} tools. With a Shadw API key, an agent deploys a Git repo, follows the build, checks project health and rolls back.`,
   body: `<section class="hero"><div class="wrap">
-  <h1>Give an agent a Shadw key. It deploys, checks and rolls back.</h1>
-  <p class="what">An MCP (Model Context Protocol) server: it gives Claude Code, or any MCP client, ${fig("tools")} tools for Shadw.</p>
-  <div class="relay-box">${wire}${relay}</div>
-  ${legend}
+  <div class="hero-copy">
+    <p class="kicker">MCP server for Shadw · v${esc(pkg.version)}</p>
+    <h1>Give an agent a Shadw key. It deploys, checks and rolls back.</h1>
+    <p class="what">An MCP (Model Context Protocol) server: it gives Claude Code, or any MCP client, ${fig("tools")} tools for Shadw.<span class="wide"> Reads are on by default. Writes are off until you turn them on, and every one previews first.</span></p>
+    <p class="cta"><a class="btn" href="setup.html">Set it up</a> <a class="btn ghost" href="tools.html">All ${fig("tools")} tools</a></p>
+    ${legend}
+  </div>
+  <div class="relay-box">${relay}</div>
+</div></section>
+<section class="band proof"><div class="wrap cols">
+  <div class="c5"><h2>A real run, recorded</h2><p>On 7 December 2026 an agent deployed a public repository to Shadw with these tools, attached a Postgres database and checked both. The preview sent nothing. The site is still up: <a href="https://fish-site.shadw.app/">fish-site.shadw.app</a>.</p><p class="muted">Output is copied from the run. The database was still provisioning when it was created; the health check a moment later found it ready and live.</p></div>
+  <div class="c7"><div class="term" role="img" aria-label="Terminal transcript of the recorded run"><div class="term-bar"><span></span><span></span><span></span><b>shadw-mcp · fish-site</b></div><pre class="term-body">${proofRun.map(([k, t]) => `<span class="t-${k}">${esc(t)}</span>`).join("\n")}</pre></div></div>
 </div></section>
 <section class="band"><div class="wrap cols">
   <div class="c6"><h2>One server, the API the CLI already uses</h2><p>shadw-MCP sends the same requests as the <code>shadw</code> CLI in Dylan Wong's Shadw (<a href="https://github.com/dywongcloud/shadow/blob/9f7db47cb0232c5288898c808f76b1937a0e3844/crates/shadw-cli/src/client.rs">its client</a>): a bearer API key, an optional <code>x-hive-team</code> header, and the same routes (mostly <code>/v1</code>) on the Shadw control plane (default <code>${esc(defaultApi)}</code>). ${cite("server/src/client.js", "headers.authorization = `Bearer")}</p></div>
