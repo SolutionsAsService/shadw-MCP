@@ -97,6 +97,10 @@ Secret values are never returned: not env var values, not database connection st
 `destructiveHint`. What a key can do is decided by the server from the key's role. A key cannot be minted with a higher
 role than the key that creates it.
 
+## Deploying Ruby, Rails or any container
+
+`shadw_deploy` works on any repo Shadw can build. For Ruby there is no preset: put a `Dockerfile` at the repository root, with a fully qualified `FROM` (`docker.io/library/ruby:3.3-slim`) and the port in `EXPOSE`. The recipe, a working Rails Dockerfile and its limits are in [`docs/ruby-and-containers.md`](docs/ruby-and-containers.md). That behaviour comes from reading Shadw's source; the Dockerfile has not yet been built or deployed on Shadw.
+
 ## Development
 
 The server is the npm package in [`server/`](server/); run its tests from there.
